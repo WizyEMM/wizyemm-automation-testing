@@ -1,7 +1,8 @@
 /**
  * Admin Accounts data store
- * Keeps the admin created by the lifecycle tests so the next tests (duplicate, update, delete)
- * and the cleanup use the same account. Lives for one worker; the lifecycle spec runs serially.
+ * Keeps the admin created by createSuperAdmin so the next tests in adminaccounts.spec.ts
+ * (existing email, update, delete) and the failure cleanup use the same account.
+ * Lives for one worker: tests in a file run in order on one worker (fullyParallel: false).
  */
 import type { AdminUser } from "./adminaccounts.page";
 
