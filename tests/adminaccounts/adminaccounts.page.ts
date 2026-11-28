@@ -5,7 +5,6 @@ import {
   resetAdminFilters,
   waitForAdminSuccessMessage,
   waitForAdminTable,
-  buildAdminEmail,
 } from "./adminaccounts.helpers";
 import { AdminAccountsPagination } from "./components/adminaccounts.pagination";
 
@@ -89,27 +88,44 @@ export class AdminAccountsPage {
     await responsePromise;
   }
 
-  async openAdminDetails(email: string) {
+  private get updateDialog(): Locator {
+    return this.page.getByRole("dialog", { name: adminAccountsData.dialogs.update });
+  }
+
+  /** Opens the "Update Administrator" dialog by clicking the admin's name in their row. */
+  async openAdminDetails(email: string, fullName: string): Promise<void> {
     // Close the "Select fields to be searched" dropdown left open by searchUser.
     await this.page.keyboard.press("Escape");
     await waitForAdminTable(this.page);
-    await this.page.locator(`a[id="${email}"]`).click();
+    await this.rowByEmail(email).getByText(fullName, { exact: true }).click();
+    await expect(this.updateDialog).toBeVisible();
   }
 
-  async updateAdminName(firstName: string, lastName: string) {
-    await this.firstNameInput.waitFor({ state: "visible" });
-    await this.firstNameInput.fill(firstName);
-    await this.lastNameInput.fill(lastName);
+  private async fillUpdateName(firstName: string, lastName: string): Promise<void> {
+    await this.updateDialog.getByRole("textbox", { name: /First Name/ }).fill(firstName);
+    await this.updateDialog.getByRole("textbox", { name: /Last Name/ }).fill(lastName);
+  }
 
-    const responsePromise = this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/administrators") &&
-        resp.status() === 200 &&
-        resp.request().method() === "PATCH"
-    );
+  /** Types a new name, then clicks Cancel: nothing should be saved. */
+  async cancelAdminUpdate(firstName: string, lastName: string): Promise<void> {
+    await this.fillUpdateName(firstName, lastName);
+    await this.updateDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(this.updateDialog).toBeHidden();
+  }
 
-    await this.okButton.click();
-    await responsePromise;
+  /** Types a new name, then clicks OK: PATCH must return 200. */
+  async updateAdminName(firstName: string, lastName: string): Promise<void> {
+    await this.fillUpdateName(firstName, lastName);
+    await Promise.all([
+      this.page.waitForResponse(
+        (resp) =>
+          resp.url().includes("/api/v1/administrators") &&
+          resp.request().method() === "PATCH" &&
+          resp.status() === 200
+      ),
+      this.updateDialog.getByRole("button", { name: "OK" }).click(),
+    ]);
+    await expect(this.updateDialog).toBeHidden();
   }
 
   async deleteProfile(): Promise<void> {
@@ -415,6 +431,31 @@ export class AdminAccountsPage {
     await waitForAdminTable(this.page);
   }
 
+  /** Tries to create an admin whose email already exists: POST 400, "User already exists", dialog stays open. */
+  async createAdminWithExistingEmail(user: AdminUser): Promise<void> {
+    const createDialog = this.page.getByRole("dialog", { name: adminAccountsData.dialogs.create });
+
+    await this.openCreateDialog();
+    await this.fillUserBasicInfo(user);
+    await this.selectRole(user.role);
+    await this.fillPassword(user.password);
+
+    const [createResponse] = await Promise.all([
+      this.page.waitForResponse(
+        (resp) =>
+          resp.url().includes("/api/v1/administrators") &&
+          resp.request().method() === "POST"
+      ),
+      createDialog.getByRole("button", { name: "OK" }).click(),
+    ]);
+    expect(createResponse.status()).toBe(400);
+    await expect(this.page.getByText(adminAccountsData.messages.duplicateEmail)).toBeVisible();
+    await expect(createDialog).toBeVisible();
+
+    await createDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(createDialog).toBeHidden();
+  }
+
   async createRegionalAdmin(user: AdminUser): Promise<void> {
     await this.openCreateDialog();
     await this.fillUserBasicInfo(user);
@@ -449,18 +490,28 @@ export class AdminAccountsPage {
     expect(searchResponse.status()).toBe(200);
   }
 
-  async selectUserByName(firstName: string, lastName: string): Promise<void> {
-    await this.page
-      .getByRole("row", { name: `${firstName} ${lastName}` })
-      .getByLabel("")
-      .check();
-  }
-
   async selectUserByEmail(email: string): Promise<void> {
     await waitForAdminTable(this.page);
 
-    const row = this.page.getByRole("row").filter({ hasText: email });
-    await row.locator('input[type="checkbox"]').check();
+    await this.rowByEmail(email).getByRole("checkbox").check();
+  }
+
+  private rowByEmail(email: string): Locator {
+    return this.page.getByRole("row").filter({ hasText: email });
+  }
+
+  private get removeConfirm(): Locator {
+    return this.page
+      .getByRole("tooltip")
+      .filter({ hasText: adminAccountsData.messages.removeConfirm });
+  }
+
+  /** Clicks Remove, then Cancel in the confirmation: nothing should be deleted. */
+  async cancelRemoveSelectedUser(): Promise<void> {
+    await this.removeButton.click();
+    await expect(this.removeConfirm).toBeVisible();
+    await this.removeConfirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(this.removeConfirm).toBeHidden();
   }
 
   async deleteSelectedUser(): Promise<void> {
@@ -473,7 +524,7 @@ export class AdminAccountsPage {
       { timeout: 5_000 }
     );
 
-    await this.okButton.click();
+    await this.removeConfirm.getByRole("button", { name: "OK" }).click();
 
     let deleteResponse: Response | null = null;
     try {
@@ -522,7 +573,28 @@ export class AdminAccountsPage {
   }
 
   async verifyUserNotExists(email: string): Promise<void> {
-    await expect(this.page.getByText(email)).not.toBeVisible();
+    await expect(this.rowByEmail(email)).toHaveCount(0);
+  }
+
+  async verifyUserCount(email: string, expected: number): Promise<void> {
+    await this.page.keyboard.press("Escape");
+    await expect(this.rowByEmail(email)).toHaveCount(expected);
+  }
+
+  /**
+   * Cleanup: deletes the admin with this email if it still exists.
+   * Reloads first so a search box already holding this email can't block the search.
+   */
+  async deleteAdminIfExists(email: string): Promise<void> {
+    await this.page.reload();
+    await this.navigateToAdminAccounts();
+    await this.searchUser(email);
+    await this.page.keyboard.press("Escape");
+    const row = this.rowByEmail(email);
+    await row.waitFor({ state: "visible", timeout: 5_000 }).catch(() => {});
+    if ((await row.count()) === 0) return;
+    await this.selectUserByEmail(email);
+    await this.deleteSelectedUser();
   }
 
   // ---------- MFA banner / Contact us ----------
@@ -559,10 +631,6 @@ export class AdminAccountsPage {
     await expect(
       supportPage.getByRole("heading", { name: messageFormHeading })
     ).toBeVisible();
-  }
-
-  generateUniqueEmail(prefix: string, domain: string): string {
-    return buildAdminEmail(prefix, domain);
   }
 
   private getDropdownOption(value: string, occurrence: number = 0): Locator {

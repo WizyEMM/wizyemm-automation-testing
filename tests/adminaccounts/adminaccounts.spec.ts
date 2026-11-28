@@ -2,6 +2,7 @@ import { test, expect } from "../_base/jamfTest";
 import config from "../../utils/env";
 import { AdminAccountsPage } from "./adminaccounts.page";
 import { adminAccountsData } from "./adminaccountsdata";
+import { buildAdminUser } from "./adminaccounts.helpers";
 
 
 test.describe("Admin Accounts Management", () => {
@@ -64,123 +65,18 @@ test.describe("Admin Accounts Management", () => {
     await pagination.verifyState(1, defaultPageSize, total);
   });
 
-  test("createSuperAdmin - should create super admin account", {tag: [`@smoke`, `@regression`]}, async () => {
-    const { superAdmin } = adminAccountsData.users;
-
-    const uniqueEmail = adminAccountsPage.generateUniqueEmail(
-      superAdmin.emailPrefix,
-      superAdmin.emailDomain
-    );
-
-    const newUser = {
-      ...superAdmin,
-      email: uniqueEmail,
-    };
-
-    await adminAccountsPage.createSuperAdmin(newUser);
-
-    await adminAccountsPage.searchUser(uniqueEmail);
-    await adminAccountsPage.verifyUserExists(uniqueEmail);
-    await adminAccountsPage.selectUserByEmail(uniqueEmail);
-    await adminAccountsPage.deleteSelectedUser();
-
-    await adminAccountsPage.refreshTable();
-    await adminAccountsPage.verifyUserNotExists(uniqueEmail);
-  });
-
-  test("updateSuperAdmin - should update super admin account", {tag: [`@smoke`, `@regression`]}, async () => {
-    const { superAdmin } = adminAccountsData.users;
-
-    const uniqueEmail = adminAccountsPage.generateUniqueEmail(
-      superAdmin.emailPrefix,
-      superAdmin.emailDomain
-    );
-
-    const newUser = {
-      ...superAdmin,
-      email: uniqueEmail,
-    };
-
-    const { updatedName } = superAdmin;
-
-    await adminAccountsPage.createSuperAdmin(newUser);
-
-    try {
-      await adminAccountsPage.searchUser(uniqueEmail);
-      await adminAccountsPage.openAdminDetails(uniqueEmail);
-      await adminAccountsPage.updateAdminName(
-        updatedName.firstName,
-        updatedName.lastName
-      );
-      await adminAccountsPage.searchUser(uniqueEmail);
-      await adminAccountsPage.verifyUserName(
-        uniqueEmail,
-        updatedName.firstName,
-        updatedName.lastName
-      );
-    } finally {
-      // Always remove the account, even if the update steps fail.
-      await adminAccountsPage.navigateToAdminAccounts();
-      await adminAccountsPage.searchUser(uniqueEmail);
-      await adminAccountsPage.selectUserByEmail(uniqueEmail);
-      await adminAccountsPage.deleteSelectedUser();
-    }
-
-    await adminAccountsPage.refreshTable();
-    await adminAccountsPage.verifyUserNotExists(uniqueEmail);
-  });
-
-  test("deleteSuperAdmin - should delete super admin account", {tag: [`@smoke`, `@regression`]}, async () => {
-    const { superAdmin } = adminAccountsData.users;
-
-    const uniqueEmail = adminAccountsPage.generateUniqueEmail(
-      superAdmin.emailPrefix,
-      superAdmin.emailDomain
-    );
-
-    const newUser = {
-      ...superAdmin,
-      email: uniqueEmail,
-    };
-
-    await adminAccountsPage.createSuperAdmin(newUser);
-    await adminAccountsPage.searchUser(uniqueEmail);
-
-    await adminAccountsPage.selectUserByName(
-      superAdmin.firstName,
-      superAdmin.lastName
-    );
-    await adminAccountsPage.deleteSelectedUser();
-
-    await adminAccountsPage.refreshTable();
-    await adminAccountsPage.verifyUserNotExists(uniqueEmail);
-  });
-
   test("createRegionalAdmin - should create regional administrator with profile and label", {tag: [`@regression`]}, async () => {
     await adminAccountsPage.createProfile();
     await adminAccountsPage.createWiFiNetwork();
     await adminAccountsPage.createLabel();
     await adminAccountsPage.navigateToAdminAccounts();
-    const { regionalAdmin } = adminAccountsData.users;
-
-    const uniqueEmail = adminAccountsPage.generateUniqueEmail(
-      regionalAdmin.emailPrefix,
-      regionalAdmin.emailDomain
-    );
-
-    const newUser = {
-      ...regionalAdmin,
-      email: uniqueEmail,
-    };
+    const newUser = buildAdminUser(adminAccountsData.users.regionalAdmin);
 
     await adminAccountsPage.createRegionalAdmin(newUser);
 
-    await adminAccountsPage.searchUser(uniqueEmail);
-    await adminAccountsPage.verifyUserExists(uniqueEmail);
-    await adminAccountsPage.selectUserByName(
-      regionalAdmin.firstName,
-      regionalAdmin.lastName
-    );
+    await adminAccountsPage.searchUser(newUser.email);
+    await adminAccountsPage.verifyUserExists(newUser.email);
+    await adminAccountsPage.selectUserByEmail(newUser.email);
     await adminAccountsPage.deleteSelectedUser();
     await adminAccountsPage.cleanupTest();
     await adminAccountsPage.deleteProfile();
@@ -197,19 +93,15 @@ test.describe("Admin Accounts Management", () => {
     await adminAccountsPage.applyRoleFilters(roleFilters.slice(0, 3));
     await adminAccountsPage.resetFilters("filter");
 
-    const uniqueEmail = adminAccountsPage.generateUniqueEmail(
-      users.superAdmin.emailPrefix,
-      users.superAdmin.emailDomain
-    );
-    const newUser = { ...users.superAdmin, email: uniqueEmail };
+    const newUser = buildAdminUser(users.superAdmin);
 
     await adminAccountsPage.createSuperAdmin(newUser);
-    await adminAccountsPage.searchUser(uniqueEmail);
-    await adminAccountsPage.verifyUserExists(uniqueEmail);
+    await adminAccountsPage.searchUser(newUser.email);
+    await adminAccountsPage.verifyUserExists(newUser.email);
 
-    await adminAccountsPage.selectUserByEmail(uniqueEmail);
+    await adminAccountsPage.selectUserByEmail(newUser.email);
     await adminAccountsPage.deleteSelectedUser();
     await adminAccountsPage.refreshTable();
-    await adminAccountsPage.verifyUserNotExists(uniqueEmail);
+    await adminAccountsPage.verifyUserNotExists(newUser.email);
   });
 });

@@ -45,30 +45,34 @@ export const adminAccountsData = {
     "Extended Service Center",
   ],
 
+  /** Test admins get a random name and a unique "+" alias of this inbox (see buildAdminUser). */
+  testEmail: {
+    prefix: "automationaccount+",
+    domain: "@wizyemmdev.com",
+  },
+
   users: {
     superAdmin: {
-      firstName: "Play",
-      lastName: "Wright",
-      emailPrefix: "alfiekinnies+",
-      emailDomain: "@gmail.com",
       password: "PLaywright123!",
       role: "Super Administrator",
-      updatedName: {
-        firstName: "update",
-        lastName: "automationtest",
-      },
     },
 
     regionalAdmin: {
-      firstName: "Play",
-      lastName: "Wright",
-      emailPrefix: "alfiekinnies+regional",
-      emailDomain: "@gmail.com",
       password: "PLaywright123!",
       role: "REGIONAL_ADMINISTRATOR",
       label: "Automation Label",
       profileLabel: "Test Profile Label",
     },
+  },
+
+  messages: {
+    duplicateEmail: "User already exists",
+    removeConfirm: "Are you sure you want to remove 1 administrator?",
+  },
+
+  dialogs: {
+    create: "New Administrator",
+    update: "Update Administrator",
   },
 } as const;
 
