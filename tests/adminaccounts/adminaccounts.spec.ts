@@ -49,6 +49,11 @@ test.describe("Admin Accounts Management", () => {
     await adminAccountsPage.applyRoleFilters(roleFilters);
   });
 
+    test("tableCustomization - should allow users to customize the admin table", {tag: [`@smoke`, `@regression`]}, async () => {
+    const { defaults, toHide } = adminAccountsData.columns;
+    await adminAccountsPage.columns.verifyCustomizeColumns(defaults, toHide);
+  });
+
   test("tablePagination - should display correct number of items per page", {tag: [`@smoke`, `@regression`]}, async () => {
     const { defaultPageSize, pageSizeOptions } = adminAccountsData.pagination;
     const { pagination } = adminAccountsPage;

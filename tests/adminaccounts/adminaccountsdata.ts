@@ -22,6 +22,16 @@ export const adminAccountsData = {
     pageSizeOptions: [10, 20, 30, 40],
   },
 
+  columns: {
+    settingsButton: "control",
+    displayHeading: "Columns to display",
+    defaults: ["Name", "Email", "Role", "Last Login"],
+    toHide: ["Role", "Last Login"],
+    savedMessage: "Table settings updated",
+    /** Firestore field holding this table's columns (in the settings write). */
+    settingsField: "tableAdministratorsColumns",
+  },
+
   contactUs: {
     bannerText: "To activate multi-factor authentication (MFA) for your account",
     linkName: "contact us",
