@@ -207,44 +207,28 @@ export class ProfileManagementPage {
     await this.navigateToProfileManagement();
     
     await this.createButton.click();
-    
-    const nameInput = this.page.getByRole("textbox", { name: /\* Name/i });
-    await nameInput.waitFor({ state: "visible" });
-    await nameInput.click();
-    
+
+    const dialog = this.page.getByRole("dialog", { name: "New Profile" });
+    const nameInput = dialog.getByRole("textbox", { name: /\* Name/i });
     await nameInput.fill(profileName);
-    
-    const profileTypeSelector = this.page.getByLabel("New Profile").getByText(profileType);
-    await profileTypeSelector.click();
-    
-    // Wait for modal to fully render
-    await this.page.waitForTimeout(500);
-    
-    // Get OK button from the dialog context
-    const modal = this.page.locator(".ant-modal-content");
-    await modal.waitFor({ state: "visible" });
-    const okButton = modal.getByRole("button", { name: "OK" });
-    await okButton.waitFor({ state: "visible" });
-    
-    // Capture API response and click button in parallel
-    const apiResponsePromise = this.page.waitForResponse(
+    await expect(nameInput).toHaveValue(profileName);
+    await dialog.getByText(profileType).click();
+
+    // Wait for the create POST whatever its status, so a failed create fails right away
+    // with the real status instead of timing out.
+    const createResponsePromise = this.page.waitForResponse(
       (resp) =>
-        resp.url().includes("/api/v1/profiles") &&
-        (resp.status() === 200 || resp.status() === 201) &&
-        (resp.request().method() === "POST" || resp.request().method() === "PUT")
+        new URL(resp.url()).pathname.endsWith("/api/v1/profiles") &&
+        resp.request().method() === "POST"
     );
-    
-    const [apiResponse] = await Promise.all([
-      apiResponsePromise,
-      okButton.click({ force: true }),
-    ]);
-    
-    // Validate API response
-    expect(apiResponse.status()).toBe(201);
-    
-    // Validate UI success message
-    const successMessage = this.page.getByText("A new profile has been created");
-    await successMessage.waitFor({ state: "visible" });
+    await dialog.getByRole("button", { name: "OK" }).click();
+    const createResponse = await createResponsePromise;
+
+    expect(
+      createResponse.status(),
+      `Create "${profileName}" failed: ${await createResponse.text().catch(() => "")}`
+    ).toBe(201);
+    await expect(this.page.getByText("A new profile has been created")).toBeVisible();
   }
 
   async renameProfile(
