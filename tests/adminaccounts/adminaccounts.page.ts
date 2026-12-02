@@ -8,6 +8,7 @@ import {
 } from "./adminaccounts.helpers";
 import { AdminAccountsPagination } from "./components/adminaccounts.pagination";
 import { AdminAccountsColumns } from "./components/adminaccounts.columns";
+import { ProfileManagementPage } from "../profile/shared/profilemanagement.page";
 
 /**
  * Admin Accounts: search/refresh GET 200, create POST 201, DELETE 5s + 200/204; navigate uses URL + table
@@ -131,25 +132,15 @@ export class AdminAccountsPage {
     await expect(this.updateDialog).toBeHidden();
   }
 
+  /**
+   * Deletes the regional admin's test profile (and any leftovers with the same name).
+   * Ticks only rows whose name matches, never the "Select all" header checkbox,
+   * so it can't remove other profiles.
+   */
   async deleteProfile(): Promise<void> {
-    await this.page
-      .getByRole("link", {
-        name: adminAccountsData.navigation.profileManagementLink,
-      })
-      .click();
-    await this.page
-      .locator("#tableProfilesColumns-search-input")
-      .fill(adminAccountsData.users.regionalAdmin.profileLabel);
-    await this.page.keyboard.press("Enter");
-    await this.page.locator('input[type="checkbox"]').first().check();
-    await this.removeButton.click();
-    await this.okButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/profiles/") &&
-        resp.status() === 204 &&
-        resp.request().method() === "DELETE"
-    );
+    const profiles = new ProfileManagementPage(this.page);
+    await profiles.navigateToProfileManagement();
+    await profiles.deleteAllProfilesWithName(adminAccountsData.users.regionalAdmin.profileLabel);
   }
 
   async createWiFiNetwork(): Promise<void> {
