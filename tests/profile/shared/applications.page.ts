@@ -33,7 +33,10 @@ export class ApplicationsPage {
     });
 
     const row = modal.getByRole("row", { name: new RegExp(appName, "i") });
-    await expect(row).toBeVisible();
+    await expect(
+      row,
+      `App "${appName}" not found in Choose Applications: add it to this instance first`
+    ).toBeVisible();
     
     // Use getByLabel to get the checkbox label element and check it
     const checkboxLabel = row.getByLabel("", { exact: true });

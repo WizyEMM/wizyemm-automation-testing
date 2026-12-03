@@ -1,9 +1,8 @@
-import { test, expect } from "../../_base/jamfTest";
-import config from "../../../utils/env";
+import { test, expect } from "../../../fixtures/profile.fixture";
 import { ApplicationsPage } from "../shared/applications.page";
 import { PersonalAppsPage } from "../shared/personalapplications.page";
 import { ProfileManagementPage } from "../shared/profilemanagement.page";
-import { ProfileData, generateUniqueProfileName } from "../shared/profiledata";
+import { ProfileData } from "../shared/profiledata";
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -11,43 +10,16 @@ test.describe("Profile Application Tests", () => {
   let profileMgmt: ProfileManagementPage;
   let appsPage: ApplicationsPage;
   let personalApps: PersonalAppsPage;
-  let profileName: string;
 
+  // The profile fixtures sign in, create the profile and delete it after each test.
   test.beforeEach(async ({ page }) => {
-    // Navigate to dashboard to trigger auth from storageState
-    await page.goto(`${config.baseUrl}/dashboard`);
-    await expect(page).toHaveURL(/dashboard/);
     profileMgmt = new ProfileManagementPage(page);
     appsPage = new ApplicationsPage(page);
     personalApps = new PersonalAppsPage(page);
-
-    await profileMgmt.navigateToProfileManagement();
   });
 
-  test.afterEach(async ({ page }, testInfo) => {
-    try {
-      const modal = page.locator(".ant-modal-wrap");
-      if (await modal.isVisible()) {
-        await page.keyboard.press("Escape");
-        await modal.waitFor({ state: "hidden" });
-      }
-
-      await profileMgmt.navigateToProfileManagement();
-
-      if (profileName) {
-        await profileMgmt.deleteAllProfilesWithName(profileName);
-      }
-
-      console.log(`Cleanup completed for: ${testInfo.title}`);
-    } catch (error) {
-      console.warn(`Cleanup failed for ${testInfo.title}:`, error);
-    }
-  });
-
-  test("whiteRemove - FM Add and remove application from whitelist", {tag: [`@smoke`, `@regression`]}, async () => {
-    profileName = generateUniqueProfileName("WhiteRemove");
-
-    await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
+  test("whiteRemove - FM Add and remove application from whitelist", {tag: [`@smoke`, `@regression`]}, async ({ fmProfile }) => {
+    await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
     await appsPage.addApplicationToWhitelist(ProfileData.applications.slack);
     await appsPage.removeApplicationFromWhitelist(
@@ -56,10 +28,8 @@ test.describe("Profile Application Tests", () => {
     await appsPage.saveChanges();
   });
 
-  test("installTypes - FM Cycle through install types", {tag: [`@smoke`,`@regression`]}, async () => {
-    profileName = generateUniqueProfileName("InstallTypes");
-
-    await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
+  test("installTypes - FM Cycle through install types", {tag: [`@smoke`,`@regression`]}, async ({ fmProfile }) => {
+    await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
     await appsPage.addApplicationToWhitelist(
       ProfileData.applications.wizyVision
@@ -95,10 +65,8 @@ test.describe("Profile Application Tests", () => {
     await appsPage.saveChanges();
   });
 
-  test("disableApp - FM Toggle app disable state", {tag: [`@smoke`, `@regression`]}, async () => {
-    profileName = generateUniqueProfileName("DisableApp");
-
-    await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
+  test("disableApp - FM Toggle app disable state", {tag: [`@smoke`, `@regression`]}, async ({ fmProfile }) => {
+    await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
     await appsPage.addApplicationToWhitelist(
       ProfileData.applications.wizyVision
@@ -107,10 +75,8 @@ test.describe("Profile Application Tests", () => {
     await appsPage.saveChanges();
   });
 
-  test("playStoreMode - FM Cycle through Play Store modes", {tag: [`@smoke`, `@regression`]}, async () => {
-    profileName = generateUniqueProfileName("PlayStoreMode");
-
-    await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
+  test("playStoreMode - FM Cycle through Play Store modes", {tag: [`@smoke`, `@regression`]}, async ({ fmProfile }) => {
+    await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
 
     const a = await appsPage.cyclePlayStoreMode(
@@ -139,10 +105,8 @@ test.describe("Profile Application Tests", () => {
     await appsPage.saveChanges();
   });
 
-  test("appConfig - FM Configure app settings", {tag:[`@smoke`, `@regression`]}, async () => {
-    profileName = generateUniqueProfileName("AppConfig");
-
-    await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
+  test("appConfig - FM Configure app settings", {tag:[`@smoke`, `@regression`]}, async ({ fmProfile }) => {
+    await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
     await appsPage.addApplicationToWhitelist(
       ProfileData.applications.wizyVision
@@ -159,10 +123,8 @@ test.describe("Profile Application Tests", () => {
     expect(downloadTriggered).toBe(true);
   });
 
-  test("appPermissions - FM Cycle through permission states", {tag: [`@regression`]}, async () => {
-    profileName = generateUniqueProfileName("AppPermissions");
-
-    await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
+  test("appPermissions - FM Cycle through permission states", {tag: [`@regression`]}, async ({ fmProfile }) => {
+    await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
     await appsPage.addApplicationToWhitelist(
       ProfileData.applications.wizyVision
@@ -177,10 +139,8 @@ test.describe("Profile Application Tests", () => {
     );
   });
 
-test.skip("appTrack - FM Cycle through app tracks", {tag:[`@regression`]}, async () => {
-    profileName = generateUniqueProfileName("AppTrack");
-
-    await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
+test.skip("appTrack - FM Cycle through app tracks", {tag:[`@regression`]}, async ({ fmProfile }) => {
+    await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
     await appsPage.addApplicationToWhitelist(
       ProfileData.applications.wizyVision
@@ -216,12 +176,8 @@ test.skip("appTrack - FM Cycle through app tracks", {tag:[`@regression`]}, async
   });
 
 
-  test.skip("personalWhiteRemove - FM Single kiosk app management", {tag:[`@smoke`,`@regression`]}, async ({
-    page,
-  }) => {
-    profileName = generateUniqueProfileName("PersonalWhiteRemove");
-
-    await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
+  test.skip("personalWhiteRemove - FM Single kiosk app management", {tag:[`@smoke`,`@regression`]}, async ({ page, fmProfile }) => {
+    await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
 
     // Set Play Store Mode to Restricted then Kiosk
@@ -249,13 +205,8 @@ test.skip("appTrack - FM Cycle through app tracks", {tag:[`@regression`]}, async
     await profileMgmt.navigateToProfileManagement();
   });
 
-  test.skip("personalPlayStoreMode - COPE personal apps", {tag:[`@smoke`, `@regression`]}, async () => {
-    profileName = generateUniqueProfileName("PersonalPlayStore");
-
-    await profileMgmt.createProfile(
-      profileName,
-      ProfileData.profileTypes.copeProfile
-    );
+  test.skip("personalPlayStoreMode - COPE personal apps", {tag:[`@smoke`, `@regression`]}, async ({ copeProfile }) => {
+    await copeProfile.open();
     await personalApps.navigateToPersonalAppsTab();
 
     const a = await personalApps.cyclePlayStoreMode(
@@ -277,10 +228,8 @@ test.skip("appTrack - FM Cycle through app tracks", {tag:[`@regression`]}, async
     await personalApps.saveChanges();
   });
 
-  test("actionsAdvanced - FM Toggle advanced permissions", {tag:[`@smoke`, `@regression`]}, async () => {
-    profileName = generateUniqueProfileName("ActionsAdvanced");
-
-    await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
+  test("actionsAdvanced - FM Toggle advanced permissions", {tag:[`@smoke`, `@regression`]}, async ({ fmProfile }) => {
+    await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
     await appsPage.openAdvancedSettings();
     await appsPage.toggleMultipleAdvancedPermissions(
