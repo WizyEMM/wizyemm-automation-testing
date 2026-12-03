@@ -146,37 +146,53 @@ export class UserConfigurationPage {
     await this.okButton.click();
   }
 
-  async toggleTableColumnVisibility() {
-    await this.controlButton.click();
-    await this.page
-      .locator(
-        ".ant-tree-treenode.ant-tree-treenode-switcher-close.ant-tree-treenode-checkbox-checked.ant-tree-treenode-leaf-last > .ant-tree-checkbox"
-      )
-      .click();
-    await this.applyButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("firestore.googleapis.com") &&
-        resp.url().includes("/Write/channel") &&
-        resp.status() === 200 &&
-        resp.request().method() === "POST"
-    );
+  private get columnsPopup() {
+    return this.page.getByRole("tooltip", { name: /Columns to display/ });
   }
 
-  async toggleAnotherTableColumn() {
-    await this.page
-      .locator(
-        "div:nth-child(8) > .ant-tree-checkbox > .ant-tree-checkbox-inner"
-      )
+  private getColumnHeader(columnName: string) {
+    return this.page.getByRole("columnheader", { name: columnName });
+  }
+
+  /**
+   * Column choices are saved for the admin, so a run that hid a column (or a
+   * run that failed halfway) changes the table for every later run. Put the
+   * default columns back first so the Type filter is always there.
+   */
+  async restoreDefaultColumns() {
+    await this.controlButton.click();
+    await expect(this.columnsPopup).toBeVisible();
+    await this.columnsPopup
+      .getByRole("button", { name: "Restore Defaults" })
       .click();
-    await this.applyButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("firestore.googleapis.com") &&
-        resp.url().includes("/Write/channel") &&
-        resp.status() === 200 &&
-        resp.request().method() === "POST"
-    );
+    await this.columnsPopup.getByRole("button", { name: "Apply" }).click();
+    await expect(this.getColumnHeader("Type")).toBeVisible();
+    await this.closeColumnsPopup();
+  }
+
+  async hideColumn(columnName: string) {
+    await this.controlButton.click();
+    await expect(this.columnsPopup).toBeVisible();
+    // The column tree has no accessible checkbox: use the checkbox of the node
+    // with this column's name.
+    await this.columnsPopup
+      .locator(".ant-tree-treenode", { hasText: columnName })
+      .first()
+      .locator(".ant-tree-checkbox")
+      .click();
+    await this.columnsPopup.getByRole("button", { name: "Apply" }).click();
+    await expect(this.getColumnHeader(columnName)).toBeHidden();
+    await this.closeColumnsPopup();
+  }
+
+  /** Apply keeps the popup open; the control button toggles it closed. */
+  private async closeColumnsPopup() {
+    await this.controlButton.click();
+    await expect(this.columnsPopup).toBeHidden();
+  }
+
+  async expectColumnVisible(columnName: string) {
+    await expect(this.getColumnHeader(columnName)).toBeVisible();
   }
 
   async createUser(userData: {
@@ -214,10 +230,23 @@ export class UserConfigurationPage {
     );
   }
 
-  async searchUserByEmail(email: string) {
+  /**
+   * Filters the table by email and waits for the filtered list to load (the
+   * table shows "No data" while it loads). Returns how many users matched.
+   */
+  async searchUserByEmail(email: string): Promise<number> {
+    const filtered = this.page.waitForResponse(
+      (resp) =>
+        resp.request().method() === "GET" &&
+        resp.url().includes("/api/v1/users?") &&
+        decodeURIComponent(resp.url()).includes(email) &&
+        resp.ok()
+    );
     await this.page
       .getByRole("textbox", { name: "Filter by email" })
       .fill(email);
+    const body = await (await filtered).json();
+    return Array.isArray(body?.data) ? body.data.length : 0;
   }
 
   async updateUser(username: string, firstName: string, lastName: string) {

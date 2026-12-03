@@ -1,4 +1,5 @@
-import { test, expect } from "../_base/jamfTest";
+import { faker } from "@faker-js/faker";
+import { test, expect } from "../../fixtures/user.fixture";
 import config from "../../utils/env";
 import { UserConfigurationPage } from "./userconfiguration.page";
 import { userConfigurationData } from "./userconfigurationdata";
@@ -16,6 +17,7 @@ test("userSort - sort users by types", async ({ page }) => {
 
   await userConfigPage.waitForSideMenu();
   await userConfigPage.navigateToUsers();
+  await userConfigPage.restoreDefaultColumns();
   await userConfigPage.sortUserColumns();
 
   await userConfigPage.filterByUserType(
@@ -33,89 +35,48 @@ test("userSort - sort users by types", async ({ page }) => {
     userConfigurationData.userTypes.staging
   );
 
-  await userConfigPage.toggleTableColumnVisibility();
-  await userConfigPage.toggleAnotherTableColumn();
+  await userConfigPage.hideColumn("Action");
+  await userConfigPage.restoreDefaultColumns();
+  await userConfigPage.expectColumnVisible("Action");
 });
 
 test.describe("User CRUD Operations", () => {
   let userConfigPage: UserConfigurationPage;
 
   test.beforeEach(async ({ page }) => {
-    // Navigate to dashboard to trigger auth from storageState
-    await page.goto(`${config.baseUrl}/dashboard`);
-    await expect(page).toHaveURL(/dashboard/);
     userConfigPage = new UserConfigurationPage(page);
     await userConfigPage.waitForSideMenu();
     await userConfigPage.navigateToUsers();
   });
 
-  test("createUser - should create a new user", {tag: [`@smoke`, `@regression`]}, async ({ page }) => {
-    const { user } = userConfigurationData;
-    const uniqueUsername = `${user.username}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}`;
-    const [localPart, domain] = user.email.split("@");
-    const uniqueEmail = `${localPart}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}@${domain}`;
+  test("createUser - should create a new user", {tag: [`@smoke`, `@regression`]}, async ({ page, newUser }) => {
+    await userConfigPage.createUser(newUser);
 
-    await userConfigPage.createUser({
-      username: uniqueUsername,
-      password: user.password,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: uniqueEmail,
-    });
-
-    await userConfigPage.searchUserByEmail(uniqueEmail);
-    await expect(page.getByText(uniqueUsername)).toBeVisible();
+    await userConfigPage.searchUserByEmail(newUser.email);
+    await expect(page.getByText(newUser.username)).toBeVisible();
   });
 
-  test("updateUser - should update an existing user", {tag: [`@smoke`, `@regression`]}, async ({ page }) => {
-    const { user } = userConfigurationData;
-    const uniqueUsername = `${user.username}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}`;
-    const [localPart, domain] = user.email.split("@");
-    const uniqueEmail = `${localPart}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}@${domain}`;
-    await userConfigPage.createUser({
-      username: uniqueUsername,
-      password: user.password,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: uniqueEmail,
-    });
+  test("updateUser - should update an existing user", {tag: [`@smoke`, `@regression`]}, async ({ page, newUser }) => {
+    const firstNameEdit = faker.person.firstName();
+    const lastNameEdit = faker.person.lastName();
 
-    await userConfigPage.searchUserByEmail(uniqueEmail);
-    await userConfigPage.updateUser(
-      uniqueUsername,
-      user.firstNameEdit,
-      user.lastNameEdit
-    );
+    await userConfigPage.createUser(newUser);
+
+    await userConfigPage.searchUserByEmail(newUser.email);
+    await userConfigPage.updateUser(newUser.username, firstNameEdit, lastNameEdit);
+
+    const row = page.getByRole("row", { name: newUser.username });
+    await expect(row).toContainText(firstNameEdit);
+    await expect(row).toContainText(lastNameEdit);
   });
 
-  test("deleteUser - should delete a user", {tag: [`@smoke`, `@regression`]}, async ({ page }) => {
-    const { user } = userConfigurationData;
-    const uniqueUsername = `${user.username}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}`;
-    const [localPart, domain] = user.email.split("@");
-    const uniqueEmail = `${localPart}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}@${domain}`;
-    await userConfigPage.createUser({
-      username: uniqueUsername,
-      password: user.password,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: uniqueEmail,
-    });
+  test("deleteUser - should delete a user", {tag: [`@smoke`, `@regression`]}, async ({ page, newUser }) => {
+    await userConfigPage.createUser(newUser);
 
-    await userConfigPage.searchUserByEmail(uniqueEmail);
-    await userConfigPage.deleteUser(uniqueUsername);
+    await userConfigPage.searchUserByEmail(newUser.email);
+    await userConfigPage.deleteUser(newUser.username);
     await userConfigPage.refreshTable();
+    await expect(page.getByRole("row", { name: newUser.username })).toHaveCount(0);
   });
 });
 
