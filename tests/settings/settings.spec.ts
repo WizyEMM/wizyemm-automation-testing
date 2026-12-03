@@ -15,7 +15,11 @@ test.describe("Personal Settings Tests", () => {
     const session = captureAdminApiSession(page);
     // Navigate to dashboard to trigger auth from storageState
     await page.goto(`${config.baseUrl}/dashboard`);
-    adminApi = await session;
+    // Only needed to reset the language afterwards, so a missed capture must not fail the test.
+    adminApi = await session.catch((error) => {
+      console.warn(`Could not capture the admin API session; language reset will be skipped: ${error}`);
+      return undefined;
+    });
     await expect(page).toHaveURL(/dashboard/);
 
     settingsPage = new SettingsPage(page);
