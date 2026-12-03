@@ -17,21 +17,36 @@
  * of the test, before the body can time out. Teardown still saves as a
  * backstop for any late rotation.
  *
- * For non-Jamf TEST_ENV values this is a no-op and behaves identically to
- * `@playwright/test`.
+ * For non-Jamf TEST_ENV values the login saved by globalSetup lasts about an
+ * hour, which a full CI run outlasts. When an app page opens on the login
+ * screen, the test logs in again, saves the new session to user.json and
+ * reopens the page.
  */
 
-import { test as base, expect, type BrowserContext } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type BrowserContext,
+  type Frame,
+  type Page,
+  type Request,
+} from "@playwright/test";
 import * as path from "path";
 import * as fs from "fs";
 import config from "../../utils/env";
+import { performLogin } from "../../utils/authManager";
 
 const JAMF_STORAGE_STATE = path.resolve(
   __dirname,
   "../../user/.auth/user-jamf.json"
 );
 
+const STORAGE_STATE = path.resolve(__dirname, "../../user/.auth/user.json");
+
 const FIREBASE_TOKEN_TIMEOUT_MS = 15_000;
+const SESSION_CHECK_TIMEOUT_MS = 15_000;
+const ADMIN_ME_PATH = "/api/v1/administrators/me";
+const RELOGIN_EXTRA_TIME_MS = 60_000;
 const NETWORK_IDLE_TIMEOUT_MS = 12_000;
 
 function isAppUrl(currentUrl: string): boolean {
@@ -55,6 +70,55 @@ async function saveStorageStateIfAuthenticated(
     }
   } catch {
   }
+}
+
+/**
+ * The login saved by globalSetup lasts about an hour, but a full CI run takes longer.
+ * Tests that start after that land on the login screen. Returns true when the page
+ * shows the login screen.
+ *
+ * Listens to page events instead of using waitFor*, so a healthy session leaves no
+ * timed-out actions in the trace: the app's signed-in /administrators/me request
+ * means the session is fine. Only when that request doesn't come does it look for
+ * the login screen, once.
+ */
+async function landedOnLoginScreen(page: Page, navigated: Promise<unknown>): Promise<boolean> {
+  const signedIn = await new Promise<boolean>((resolve) => {
+    const onRequest = (request: Request) => {
+      if (request.url().includes(ADMIN_ME_PATH) && request.headers()["authorization"]) finish(true);
+    };
+    const onNavigated = (frame: Frame) => {
+      // Left the app, e.g. redirected to the Auth0 login page.
+      if (frame === page.mainFrame() && frame.url() !== "about:blank" && !isAppUrl(frame.url())) {
+        finish(false);
+      }
+    };
+    const timer = setTimeout(() => finish(false), SESSION_CHECK_TIMEOUT_MS);
+    function finish(result: boolean) {
+      clearTimeout(timer);
+      page.off("request", onRequest);
+      page.off("framenavigated", onNavigated);
+      resolve(result);
+    }
+    page.on("request", onRequest);
+    page.on("framenavigated", onNavigated);
+  });
+  if (signedIn) return false;
+
+  await navigated.catch(() => {});
+  if (!isAppUrl(page.url())) return true;
+  return page.getByRole("button", { name: "Log in" }).isVisible().catch(() => false);
+}
+
+/** Logs in again on this page and saves the new session so later tests start signed in. */
+async function logInAgain(page: Page): Promise<void> {
+  console.warn("Session expired (login screen shown), logging in again...");
+  // The login is not part of what the test checks, so don't let it eat the test's time.
+  const info = base.info();
+  info.setTimeout(info.timeout + RELOGIN_EXTRA_TIME_MS);
+  // Only user.json is updated here; the auth cache stays as globalSetup left it.
+  await performLogin(page, config.email, config.password, { saveCache: false });
+  await page.context().storageState({ path: STORAGE_STATE });
 }
 
 export const test = base.extend({
@@ -88,6 +152,25 @@ export const test = base.extend({
         if (!isAppUrl(frame.url())) return;
         void saveStorageStateIfAuthenticated(page.context());
       });
+    } else {
+      const originalGoto = page.goto.bind(page);
+      let loggingIn = false;
+      page.goto = async (url, opts) => {
+        if (loggingIn || !isAppUrl(new URL(url, config.baseUrl).href)) {
+          return originalGoto(url, opts);
+        }
+        const navigation = originalGoto(url, opts);
+        const loginScreen = landedOnLoginScreen(page, navigation);
+        const response = await navigation;
+        if (!(await loginScreen)) return response;
+        loggingIn = true;
+        try {
+          await logInAgain(page);
+        } finally {
+          loggingIn = false;
+        }
+        return originalGoto(url, opts);
+      };
     }
     await use(page);
   },

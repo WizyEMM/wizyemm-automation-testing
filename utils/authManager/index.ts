@@ -61,7 +61,8 @@ async function buildAuthCacheData(page: Page): Promise<AuthCacheData> {
 export async function performLogin(
   page: Page,
   email: string,
-  password: string
+  password: string,
+  { saveCache = true }: { saveCache?: boolean } = {}
 ): Promise<AuthCacheData> {
   console.log("🔐 Starting login process...");
 
@@ -98,7 +99,7 @@ export async function performLogin(
   console.log("✓ Login successful - redirected to dashboard");
 
   const cacheData = await buildAuthCacheData(page);
-  saveAuthCache(cacheData);
+  if (saveCache) saveAuthCache(cacheData);
   return cacheData;
 }
 
