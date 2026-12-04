@@ -1,4 +1,5 @@
-import { test, expect } from "../_base/jamfTest";
+import { faker } from "@faker-js/faker";
+import { test as base, expect } from "../_base/jamfTest";
 import config from "../../utils/env";
 import { fleetManagementPage } from "./fleet.page";
 import {
@@ -6,6 +7,59 @@ import {
   geolocationData,
   geofencingData,
 } from "./fleetdata";
+
+/** Own time limit for each cleanup, so a test that times out still deletes what it made. */
+const CLEANUP_FIXTURE_TIMEOUT_MS = 60_000;
+
+const shortId = () => faker.string.alphanumeric({ length: 5, casing: "lower" });
+
+/**
+ * geolocation needs a Wi-Fi network and a label linked to it. Each gets a unique
+ * "Auto ..." name and is deleted after the test, pass or fail: label first, then Wi-Fi.
+ */
+const test = base.extend<{ wifiNetwork: string; deviceLabel: string }>({
+  wifiNetwork: [
+    async ({ page }, use) => {
+      const fleetPage = new fleetManagementPage(page);
+      const name = `Auto wifi - ${shortId()}`;
+
+      await page.goto(`${config.baseUrl}/dashboard`);
+      await fleetPage.createWiFiNetwork(name);
+
+      await use(name);
+
+      try {
+        await page.keyboard.press("Escape"); // close a dialog a failed test may have left open
+        await page.goto(`${config.baseUrl}/dashboard`);
+        await fleetPage.deleteWiFiNetworkIfExists(name);
+      } catch (error) {
+        console.warn(`Could not delete test Wi-Fi network "${name}":`, error);
+      }
+    },
+    { timeout: CLEANUP_FIXTURE_TIMEOUT_MS },
+  ],
+
+  deviceLabel: [
+    async ({ page, wifiNetwork }, use) => {
+      const fleetPage = new fleetManagementPage(page);
+      const name = `Auto label - ${shortId()}`;
+
+      await page.goto(`${config.baseUrl}/dashboard`);
+      await fleetPage.createLabel(name, wifiNetwork);
+
+      await use(name);
+
+      try {
+        await page.keyboard.press("Escape");
+        await page.goto(`${config.baseUrl}/dashboard`);
+        await fleetPage.deleteLabelIfExists(name);
+      } catch (error) {
+        console.warn(`Could not delete test label "${name}":`, error);
+      }
+    },
+    { timeout: CLEANUP_FIXTURE_TIMEOUT_MS },
+  ],
+});
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -31,25 +85,13 @@ test.describe("Fleet Management", () => {
     );
   });
 
-  test("geolocation - Search and label selection", {tag: [`@smoke`, `@regression`]}, async ({ page }) => {
+  test("geolocation - Search and label selection", {tag: [`@smoke`, `@regression`]}, async ({ page, deviceLabel }) => {
     const fleetPage = new fleetManagementPage(page);
-    const wifiName = `${geolocationData.wifiPrefix}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}`;
-    const labelName = `${geolocationData.labelPrefix}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}`;
-
-    await fleetPage.createWiFiNetwork(wifiName);
-    await fleetPage.createLabel(labelName, wifiName);
 
     await fleetPage.navigateToGeolocation();
-    await fleetPage.selectSmartLabel(labelName);
+    await fleetPage.selectSmartLabel(deviceLabel);
     await fleetPage.searchLocation(geolocationData.searchLocation);
-    await fleetPage.openSideMenuAndSelectLabel(labelName);
-
-    await fleetPage.deleteLabel(labelName);
-    await fleetPage.deleteWiFiNetwork(wifiName);
+    await fleetPage.openSideMenuAndSelectLabel(deviceLabel);
   });
 
   test("geofencing - Sorting and filtering zones", {tag: [`@smoke`, `@regression`]}, async ({ page }) => {
