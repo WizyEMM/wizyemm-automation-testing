@@ -1,13 +1,8 @@
 import { Page, Locator } from "@playwright/test";
+import { openSideMenuPage } from "../../utils/sideMenu";
 
 export class fleetManagementPage {
   readonly page: Page;
-
-  private readonly fleetManagementMenu: Locator;
-  private readonly fleetTrackingMenu: Locator;
-  private readonly applicationLogsLink: Locator;
-  private readonly geolocationLink: Locator;
-  private readonly geofencingLink: Locator;
 
   private readonly refreshButton: Locator;
   private readonly filterButton: Locator;
@@ -21,14 +16,6 @@ export class fleetManagementPage {
   constructor(page: Page) {
     this.page = page;
 
-    this.fleetManagementMenu = page.getByText("Fleet Management");
-    this.fleetTrackingMenu = page.getByText("Fleet Tracking");
-    this.applicationLogsLink = page.getByRole("link", {
-      name: "Application Logs",
-    });
-    this.geolocationLink = page.getByRole("link", { name: "Geolocation" });
-    this.geofencingLink = page.getByRole("link", { name: "Geofencing" });
-
     this.refreshButton = page.getByRole("button", { name: "Refresh" });
     this.filterButton = page.getByRole("button", { name: "filter" });
     this.controlButton = page.getByRole("button", { name: "control" });
@@ -40,43 +27,23 @@ export class fleetManagementPage {
   }
 
   async navigateToApplicationLogs() {
-    await this.fleetManagementMenu.click();
-    await this.applicationLogsLink.click();
+    await openSideMenuPage(this.page, "Fleet Management", "Application Logs", "/devices/manage/logs");
   }
 
   async navigateToGeolocation() {
-    await this.fleetTrackingMenu.click();
-    await this.geolocationLink.click();
+    await openSideMenuPage(this.page, "Fleet Tracking", "Geolocation", "/devices/track/map");
   }
 
   async navigateToGeofencing() {
-    await this.fleetTrackingMenu.click();
-    await this.geofencingLink.click();
-  }
-
-  async navigateToConfiguration() {
-    await this.page
-      .getByRole("menuitem", {
-        name: "Configuration",
-      })
-      .click();
+    await openSideMenuPage(this.page, "Fleet Tracking", "Geofencing", "/devices/track/geofencing");
   }
 
   async navigateToWifiNetworks() {
-    await this.page
-      .getByRole("link", {
-        name: "Wi-Fi Networks",
-      })
-      .click();
+    await openSideMenuPage(this.page, "Configuration", "Wi-Fi Networks", "/config/wifi");
   }
 
   async navigateToAndroidDeviceList() {
-    await this.fleetManagementMenu.click();
-    await this.page
-      .getByRole("link", {
-        name: "Android Device List",
-      })
-      .click();
+    await openSideMenuPage(this.page, "Fleet Management", "Android Device List", "/devices/manage/list");
   }
 
   async clickRefresh() {
@@ -208,7 +175,6 @@ export class fleetManagementPage {
   }
 
   async createWiFiNetwork(wifiName: string): Promise<void> {
-    await this.navigateToConfiguration();
     await this.navigateToWifiNetworks();
     await this.createButton.click();
     await this.page.locator("#name").fill(wifiName);
@@ -229,7 +195,6 @@ export class fleetManagementPage {
   }
 
   async deleteWiFiNetwork(wifiName: string): Promise<void> {
-    await this.navigateToConfiguration();
     await this.navigateToWifiNetworks();
     await this.searchWifiByName(wifiName);
     await this.refreshButton.click();
