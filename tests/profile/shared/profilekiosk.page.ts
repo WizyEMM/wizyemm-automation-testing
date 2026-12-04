@@ -40,13 +40,6 @@ export class KioskPage {
       .getByRole("textbox");
   }
 
-  getGridBordersSwitch(): Locator {
-    return this.page
-      .getByRole("listitem")
-      .filter({ hasText: "Grid Borders" })
-      .getByRole("switch");
-  }
-
   getBottomBannerSwitch(): Locator {
     return this.page
       .getByRole("listitem")
@@ -60,6 +53,15 @@ export class KioskPage {
 
   getIncreaseValueButton(): Locator {
     return this.page.getByRole("button", { name: "Increase Value" }).first();
+  }
+
+  /** Grid Size "Row" box; the first Increase Value button raises it. */
+  getGridRowInput(): Locator {
+    return this.page
+      .getByRole("listitem")
+      .filter({ hasText: "Grid Size" })
+      .getByRole("spinbutton")
+      .first();
   }
 
   getSaveButton(): Locator {
@@ -83,37 +85,37 @@ export class KioskPage {
     await this.page.getByRole("button", { name: "OK" }).click();
   }
 
-  async clickSave(): Promise<void> {
-    await this.getSaveButton().click();
-  }
-
-  async waitForUpdate(): Promise<void> {
-    await this.page.waitForResponse(
+  /** Clicks Save and waits for the profile update. The wait starts first so a fast response is not missed. */
+  async saveChanges(): Promise<void> {
+    const saved = this.page.waitForResponse(
       (resp) =>
         resp.url().includes("/api/") &&
         (resp.status() === 200 || resp.status() === 204) &&
         (resp.request().method() === "PATCH" ||
           resp.request().method() === "PUT")
     );
+    await this.getSaveButton().click();
+    await saved;
   }
 
   async configureDisplay(config: {
     increaseValue?: boolean;
-    gridBorders?: boolean;
     bottomBanner?: boolean;
     bannerText?: string;
     bannerColor?: string;
   }): Promise<void> {
     if (config.increaseValue) {
       await this.getIncreaseValueButton().click();
-    }
-
-    if (config.gridBorders !== undefined) {
-      await this.getGridBordersSwitch().click();
+      // The Row box keeps focus, and the next click on the page only blurs it.
+      await this.getGridRowInput().blur();
     }
 
     if (config.bottomBanner !== undefined) {
-      await this.getBottomBannerSwitch().click();
+      const bannerSwitch = this.getBottomBannerSwitch();
+      if ((await bannerSwitch.getAttribute("aria-checked")) !== String(config.bottomBanner)) {
+        await bannerSwitch.click();
+      }
+      await expect(bannerSwitch).toHaveAttribute("aria-checked", String(config.bottomBanner));
     }
 
     if (config.bannerText) {
@@ -127,8 +129,7 @@ export class KioskPage {
       await colorTextbox.press("Escape");
     }
 
-    await this.clickSave();
-    await this.waitForUpdate();
+    await this.saveChanges();
   }
 
   async cycleTracks(trackOptions: string[]): Promise<string> {
@@ -158,8 +159,7 @@ export class KioskPage {
     console.log(`Cycling from "${currentTrack}" to "${nextTrack}"`);
 
     await this.clickOK();
-    await this.clickSave();
-    await this.waitForUpdate();
+    await this.saveChanges();
 
     return nextTrack;
   }
@@ -220,8 +220,7 @@ export class KioskPage {
     await nextOption.waitFor({ state: "visible" });
     await nextOption.click();
 
-    await this.clickSave();
-    await this.waitForUpdate();
+    await this.saveChanges();
 
     return nextMode;
   }
