@@ -1,4 +1,4 @@
-import { Page, expect, Locator, Response } from "@playwright/test";
+import { Page, expect, Locator, Request, Response } from "@playwright/test";
 
 export class ProfileManagementPage {
   readonly page: Page;
@@ -42,19 +42,31 @@ export class ProfileManagementPage {
       return;
     }
 
-    // First visit from elsewhere: capture list GET + nav in parallel
-    const [listResponse] = await Promise.all([
-      this.page.waitForResponse(
-        (resp) =>
-          resp.url().includes("/api/v1/profiles") &&
-          resp.request().method() === "GET" &&
-          resp.status() === 200
-      ),
-      this.profileManagementLink.click(),
-    ]);
-    // Validate API response
-    expect(listResponse.status()).toBe(200);
-    await this.waitForTable();
+    // First visit from elsewhere. The table shows cached rows before the app's
+    // requests finish, and clicking Create in that gap breaks the New Profile
+    // dialog (OK never sends the create). So wait for the API requests this
+    // navigation actually sent; after "Leave" the app may send none at all.
+    const apiRequests: Promise<unknown>[] = [];
+    const trackApiRequest = (request: Request) => {
+      if (request.method() === "GET" && request.url().includes("/api/")) {
+        apiRequests.push(request.response().catch(() => null));
+      }
+    };
+    this.page.on("request", trackApiRequest);
+    try {
+      await this.profileManagementLink.click();
+
+      // Leaving a profile with unsaved changes asks for confirmation before navigating
+      await expect(this.leaveButton.or(this.createButton).first()).toBeVisible();
+      if (await this.leaveButton.isVisible()) {
+        await this.leaveButton.click();
+      }
+      await expect(this.createButton).toBeVisible();
+      await this.waitForTable();
+    } finally {
+      this.page.off("request", trackApiRequest);
+    }
+    await Promise.all(apiRequests);
   }
 
   async waitForTable(): Promise<void> {

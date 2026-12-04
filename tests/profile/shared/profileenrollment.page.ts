@@ -62,21 +62,27 @@ export class ProfileEnrollmentPage {
 
   async verifyEnrollmentTokenVisible() {
     await expect(this.page.getByText("Enrollment Token")).toBeVisible();
-    await expect(this.page.getByText("Regenerate")).toBeVisible();
+    // By role: the page heading shows the profile name, which can contain "Regenerate".
+    await expect(this.regenerateButton).toBeVisible();
+  }
+
+  private get regenerateButton() {
+    return this.page.getByRole("button", { name: "reload Regenerate" });
   }
 
   async regenerateEnrollmentToken() {
-    await this.page.getByRole("button", { name: "reload Regenerate" }).click();
+    await this.regenerateButton.click();
     await this.page.waitForTimeout(800);
     const okButton = this.page.getByRole("button", { name: "OK" });
     await okButton.waitFor({ state: "visible", timeout: 5000 });
-    await okButton.click({ force: true });
-    await this.page.waitForResponse(
+    const regenerated = this.page.waitForResponse(
       (resp) =>
         resp.url().includes("/api/v1/qrcodes/") &&
         resp.status() === 200 &&
         resp.request().method() === "PATCH"
     );
+    await okButton.click({ force: true });
+    await regenerated;
   }
 
   async configureEnrollmentSettings(config: {
@@ -106,50 +112,5 @@ export class ProfileEnrollmentPage {
     }
 
     await this.saveEnrollmentSettings();
-  }
-
-  async createWiFiNetwork(wifiNetwork: string): Promise<void> {
-    await this.page.getByRole("menuitem", { name: "Configuration" }).click();
-    await this.page.getByRole("link", { name: "Wi-Fi Networks" }).click();
-    await this.page.getByRole("button", { name: "Create" }).click();
-    await this.page.locator("#name").fill(wifiNetwork);
-    await this.page.waitForTimeout(800);
-    const okButton = this.page.getByRole("button", { name: "OK" });
-    await okButton.waitFor({ state: "visible", timeout: 5000 });
-    await okButton.click({ force: true });
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/wifi-networks") &&
-        resp.status() === 201 &&
-        resp.request().method() === "POST"
-    );
-  }
-
-  async deleteWiFiNetwork(wifiName: string): Promise<void> {
-    await this.page.getByRole("menuitem", { name: "Configuration" }).click();
-    await this.page.getByRole("link", { name: "Wi-Fi Networks" }).click();
-
-    await this.page
-      .locator("#tableWifiNetworksColumns-search-input")
-      .fill(wifiName);
-    await this.page.keyboard.press("Enter");
-    await this.page.getByRole("button", { name: "Refresh" }).click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/wifi-networks") && resp.status() === 200
-    );
-
-    await this.page.locator('input[type="checkbox"]').first().check();
-    await this.page.getByRole("button", { name: "Remove" }).click();
-    const okButton = this.page.getByRole("button", { name: "OK" });
-    await okButton.waitFor({ state: "visible", timeout: 5000 });
-    await okButton.click({ force: true });
-
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/wifi-networks/") &&
-        resp.status() === 204 &&
-        resp.request().method() === "DELETE"
-    );
   }
 }
