@@ -8,7 +8,6 @@ import {
 } from "./adminaccounts.helpers";
 import { AdminAccountsPagination } from "./components/adminaccounts.pagination";
 import { AdminAccountsColumns } from "./components/adminaccounts.columns";
-import { ProfileManagementPage } from "../profile/shared/profilemanagement.page";
 
 /**
  * Admin Accounts: search/refresh GET 200, create POST 201, DELETE 5s + 200/204; navigate uses URL + table
@@ -41,7 +40,6 @@ export class AdminAccountsPage {
   private readonly confirmPasswordInput: Locator;
   private readonly roleDropdown: Locator;
   private readonly profileInput: Locator;
-  private readonly profileLabelInput: Locator;
 
   /** Browser list route (e.g. staging …/admin-accounts) — skip redundant list GET when already here. */
   private isOnAdministratorsListPage(): boolean {
@@ -65,31 +63,6 @@ export class AdminAccountsPage {
     this.confirmPasswordInput = page.locator("#confirmPassword");
     this.roleDropdown = page.locator("#create-admin-role");
     this.profileInput = page.locator("#profile");
-    this.profileLabelInput = page.locator("#name");
-  }
-
-  async createProfile(): Promise<void> {
-    await this.page
-      .getByRole("link", {
-        name: adminAccountsData.navigation.profileManagementLink,
-      })
-      .click();
-    await waitForAdminTable(this.page);
-    await this.createButton.click();
-    await this.profileLabelInput.fill(
-      adminAccountsData.users.regionalAdmin.profileLabel
-    );
-    await this.page
-      .locator('input[type="radio"][value="FULLY_MANAGED"]')
-      .check();
-    const responsePromise = this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/profiles") &&
-        resp.status() === 201 &&
-        resp.request().method() === "POST"
-    );
-    await this.okButton.click();
-    await responsePromise;
   }
 
   private get updateDialog(): Locator {
@@ -137,188 +110,75 @@ export class AdminAccountsPage {
    * Ticks only rows whose name matches, never the "Select all" header checkbox,
    * so it can't remove other profiles.
    */
-  async deleteProfile(): Promise<void> {
-    const profiles = new ProfileManagementPage(this.page);
-    await profiles.navigateToProfileManagement();
-    await profiles.deleteAllProfilesWithName(adminAccountsData.users.regionalAdmin.profileLabel);
+  private get manageLabelsDialog(): Locator {
+    return this.page.getByRole("dialog", { name: "Manage Labels" });
   }
 
-  async createWiFiNetwork(): Promise<void> {
+  private async openManageLabels(): Promise<void> {
     await this.page
-      .getByRole("menuitem", {
-        name: adminAccountsData.navigation.configurationLink,
-      })
+      .getByRole("menuitem", { name: adminAccountsData.navigation.fleetManagementLink })
       .click();
-    await this.page
-      .getByRole("link", {
-        name: adminAccountsData.navigation.wifiNetworksLink,
-      })
-      .waitFor({ state: "visible" });
-    await this.page
-      .getByRole("link", {
-        name: adminAccountsData.navigation.wifiNetworksLink,
-      })
-      .click();
-    await this.createButton.click();
-    const wifiDialog = this.page
-      .locator('[role="dialog"]')
-      .filter({ hasText: "New Wi-Fi Network" });
-    await wifiDialog.waitFor({ state: "visible" });
-    await wifiDialog.locator("#name").fill(adminAccountsData.labels.wifiLabel);
-    await this.okButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/wifi-networks") &&
-        resp.status() === 201 &&
-        resp.request().method() === "POST"
-    );
-  }
-
-  async deleteWiFiNetwork(): Promise<void> {
-    await this.page
-      .getByRole("menuitem", {
-        name: adminAccountsData.navigation.configurationLink,
-      })
-      .click();
-    await this.page
-      .getByRole("link", {
-        name: adminAccountsData.navigation.wifiNetworksLink,
-      })
-      .waitFor({ state: "visible" });
-    await this.page
-      .getByRole("link", {
-        name: adminAccountsData.navigation.wifiNetworksLink,
-      })
-      .click();
-    await this.page
-      .locator("#tableWifiNetworksColumns-search-input")
-      .fill(adminAccountsData.labels.wifiLabel);
-    await this.page.keyboard.press("Enter");
-    await this.refreshButton.click();
-    await this.page.locator('input[type="checkbox"]').first().check();
-    await this.removeButton.click();
-    await this.okButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/wifi-networks") &&
-        resp.status() === 204 &&
-        resp.request().method() === "DELETE"
-    );
-  }
-
-  async createLabel(): Promise<void> {
-    await this.page
-      .getByRole("menuitem", {
-        name: adminAccountsData.navigation.fleetManagementLink,
-      })
-      .click();
-    await this.page
-      .getByRole("link", {
-        name: adminAccountsData.navigation.androidDeviceListLink,
-      })
-      .waitFor({ state: "visible" });
-    await this.page
-      .getByRole("link", {
-        name: adminAccountsData.navigation.androidDeviceListLink,
-      })
-      .click();
-    const manageLabelsButton = this.page.getByRole("button", {
-      name: "Manage Labels",
+    const deviceListLink = this.page.getByRole("link", {
+      name: adminAccountsData.navigation.androidDeviceListLink,
     });
-    await manageLabelsButton.waitFor({ state: "visible", timeout: 10000 });
-
-    await manageLabelsButton.click();
-    await this.createButton.click();
-    await this.page
-      .locator("#name")
-      .fill(adminAccountsData.users.regionalAdmin.label);
-    await this.page.getByText("Red", { exact: true }).click();
-    const wifiSelector = this.page.locator("#wifi-network-selector");
-    await wifiSelector.click();
-    await wifiSelector.waitFor({ state: "visible" });
-    await wifiSelector.fill(adminAccountsData.labels.wifiLabel);
-    const wifiOptionName = `${adminAccountsData.labels.wifiLabel} (${adminAccountsData.labels.wifiLabel})`;
-    const wifiOptions = this.page.getByRole("option", { name: wifiOptionName });
-    const optionCount = await wifiOptions.count();
-
-    if (optionCount === 0) {
-      throw new Error(`WiFi option '${wifiOptionName}' not found in dropdown`);
-    }
-
-    const optionToSelect =
-      optionCount >= 3
-        ? wifiOptions.first()
-        : this.getDropdownOption(wifiOptionName);
-
-    await optionToSelect.click();
-    await this.okButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v2/labels") &&
-        resp.request().method() === "POST" &&
-        resp.status() === 201
-    );
-  }
-
-  async deleteLabel(): Promise<void> {
-    await this.page
-      .getByRole("menuitem", {
-        name: adminAccountsData.navigation.fleetManagementLink,
-      })
-      .click();
-    await this.page
-      .getByRole("link", {
-        name: adminAccountsData.navigation.androidDeviceListLink,
-      })
-      .waitFor({ state: "visible" });
-    await this.page
-      .getByRole("link", {
-        name: adminAccountsData.navigation.androidDeviceListLink,
-      })
-      .click();
+    await deviceListLink.click();
+    // Opens a menu with Create and Edit/Delete.
     await this.page.getByRole("button", { name: "Manage Labels" }).click();
-    await this.page.getByRole("button", { name: "Edit/Delete" }).click();
-    const dialog = this.page.getByLabel("Manage Labels");
-    await dialog.waitFor({ state: "visible" });
-    await this.page
-      .locator("#undefined-labels-search-input")
-      .fill(adminAccountsData.users.regionalAdmin.label);
-    await this.page.keyboard.press("Enter");
-    const spinner = dialog.locator('svg[data-icon="loading"]');
-    await spinner.waitFor({ state: "visible" }).catch(() => {});
-    await spinner.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
-    await dialog.getByRole("button", { name: "Refresh" }).click();
-    await spinner.waitFor({ state: "visible" }).catch(() => {});
-    await spinner.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
-    await dialog
-      .getByText(adminAccountsData.users.regionalAdmin.label)
-      .waitFor({
-        state: "visible",
-        timeout: 5000,
-      });
-    const tableBody = dialog.locator("tbody");
-    await tableBody.locator('input[type="checkbox"]').first().check();
-    await this.removeButton.click();
-    await this.okButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v2/labels") &&
-        resp.status() === 204 &&
-        resp.request().method() === "DELETE"
-    );
-    await dialog.getByRole("button", { name: "Close" }).last().click();
-    await dialog.waitFor({ state: "detached" });
   }
 
-  async cleanupTest(): Promise<void> {
-    const cancelButton = this.page.getByRole("button", { name: "Cancel" });
-    if ((await cancelButton.count()) > 0) {
-      await cancelButton.click().catch(() => {});
-      await this.page
-        .locator(".ant-modal-wrap")
-        .waitFor({ state: "detached" })
-        .catch(() => {});
+  /** Creates a red device label linked to a Wi-Fi network. */
+  async createLabel(labelName: string, wifiName: string): Promise<void> {
+    await this.openManageLabels();
+    await this.createButton.click();
+    const dialog = this.page.getByRole("dialog", { name: "New Label" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("textbox", { name: "Name" }).fill(labelName);
+    await dialog.getByText("Red", { exact: true }).click();
+
+    // The unique name filters the list to one option; Enter picks it and closes the
+    // list, which otherwise covers the OK button. Options show as "name (ssid)".
+    const wifiSelector = dialog.getByRole("combobox");
+    await wifiSelector.fill(wifiName);
+    await expect(this.page.getByText(`${wifiName} (${wifiName})`, { exact: true })).toBeVisible();
+    await wifiSelector.press("Enter");
+    await expect(wifiSelector).toHaveAttribute("aria-expanded", "false");
+    await expect(dialog.getByTitle(`${wifiName} (${wifiName})`)).toBeVisible();
+
+    const created = this.page.waitForResponse(
+      (resp) => resp.url().includes("/api/v2/labels") && resp.request().method() === "POST"
+    );
+    await dialog.getByRole("button", { name: "OK" }).click();
+    const response = await created;
+    expect(response.status(), `Create label "${labelName}": ${await response.text()}`).toBe(201);
+  }
+
+  /** Cleanup: deletes the label with this exact name if it exists. Ticks only that row, never "select all". */
+  async deleteLabelIfExists(labelName: string): Promise<void> {
+    await this.openManageLabels();
+    const dialog = this.manageLabelsDialog;
+    await this.page.getByRole("button", { name: "Edit/Delete" }).click();
+    await expect(dialog).toBeVisible();
+
+    const searched = this.page.waitForResponse(
+      (resp) => resp.url().includes("/api/v2/labels") && resp.request().method() === "GET"
+    );
+    await dialog.getByRole("textbox").first().fill(labelName);
+    await this.page.keyboard.press("Enter");
+    await searched;
+
+    const row = dialog.getByRole("row").filter({ hasText: labelName });
+    const found = await row.first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    if (found) {
+      await row.first().getByRole("checkbox").check();
+      const deleted = this.page.waitForResponse(
+        (resp) => resp.url().includes("/api/v2/labels/") && resp.request().method() === "DELETE"
+      );
+      await dialog.getByRole("button", { name: "Remove" }).click();
+      await this.okButton.click();
+      expect([200, 204]).toContain((await deleted).status());
     }
+    await dialog.getByRole("button", { name: "Close" }).last().click();
+    await expect(dialog).toBeHidden();
   }
 
   async navigateToAdminAccounts(): Promise<void> {

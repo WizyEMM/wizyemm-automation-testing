@@ -1,6 +1,8 @@
-import { test, expect } from "../_base/jamfTest";
+import { faker } from "@faker-js/faker";
+import { test as profileTest, expect } from "../../fixtures/profile.fixture";
 import config from "../../utils/env";
-import { AdminAccountsPage } from "./adminaccounts.page";
+import { AdminAccountsPage, AdminUser } from "./adminaccounts.page";
+import { UserConfigurationPage } from "../configuration/userconfiguration.page";
 import { adminAccountsData } from "./adminaccountsdata";
 import { buildAdminName, buildAdminUser } from "./adminaccounts.helpers";
 import {
@@ -11,6 +13,89 @@ import {
   clearCreatedAdmin,
 } from "./adminaccountsdatastore";
 
+/** Own time limit for each cleanup, so a test that times out still deletes what it made. */
+const CLEANUP_FIXTURE_TIMEOUT_MS = 60_000;
+
+const shortId = () => faker.string.alphanumeric({ length: 5, casing: "lower" });
+
+/**
+ * createRegionalAdmin needs a profile, a Wi-Fi network and a label. Each gets a unique
+ * "Auto ..." name and is deleted after the test, pass or fail. Teardown runs in reverse:
+ * admin, then label and profile, then Wi-Fi network.
+ */
+const test = profileTest.extend<{ wifiNetwork: string; deviceLabel: string; regionalAdmin: AdminUser }>({
+  wifiNetwork: [
+    async ({ page }, use) => {
+      const wifiPage = new UserConfigurationPage(page);
+      const name = `Auto wifi - ${shortId()}`;
+
+      await page.goto(`${config.baseUrl}/dashboard`);
+      await wifiPage.waitForSideMenu();
+      await wifiPage.navigateToWifiNetworks();
+      await wifiPage.createWifiNetwork(name);
+
+      await use(name);
+
+      try {
+        await page.keyboard.press("Escape"); // close a dialog a failed test may have left open
+        await page.goto(`${config.baseUrl}/dashboard`);
+        await wifiPage.waitForSideMenu();
+        await wifiPage.navigateToWifiNetworks();
+        await wifiPage.searchWifiByName(name);
+        const row = page.getByRole("row", { name });
+        const found = await row.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+        if (found) {
+          await wifiPage.deleteWifiNetwork(name);
+        }
+      } catch (error) {
+        console.warn(`Could not delete test Wi-Fi network "${name}":`, error);
+      }
+    },
+    { timeout: CLEANUP_FIXTURE_TIMEOUT_MS },
+  ],
+
+  deviceLabel: [
+    async ({ page, wifiNetwork }, use) => {
+      const admins = new AdminAccountsPage(page);
+      const name = `Auto label - ${shortId()}`;
+
+      await page.goto(`${config.baseUrl}/dashboard`);
+      await admins.createLabel(name, wifiNetwork);
+
+      await use(name);
+
+      try {
+        await page.keyboard.press("Escape");
+        await page.goto(`${config.baseUrl}/dashboard`);
+        await admins.deleteLabelIfExists(name);
+      } catch (error) {
+        console.warn(`Could not delete test label "${name}":`, error);
+      }
+    },
+    { timeout: CLEANUP_FIXTURE_TIMEOUT_MS },
+  ],
+
+  regionalAdmin: [
+    async ({ page, fmProfile, deviceLabel }, use) => {
+      const user: AdminUser = {
+        ...buildAdminUser(adminAccountsData.users.regionalAdmin),
+        label: deviceLabel,
+        profileLabel: fmProfile.name,
+      };
+
+      await use(user);
+
+      try {
+        await page.keyboard.press("Escape");
+        await page.goto(`${config.baseUrl}/dashboard`);
+        await new AdminAccountsPage(page).deleteAdminIfExists(user.email);
+      } catch (error) {
+        console.warn(`Could not delete test admin "${user.email}":`, error);
+      }
+    },
+    { timeout: CLEANUP_FIXTURE_TIMEOUT_MS },
+  ],
+});
 
 test.describe("Admin Accounts Management", () => {
   let adminAccountsPage: AdminAccountsPage;
@@ -144,23 +229,15 @@ test.describe("Admin Accounts Management", () => {
     await adminAccountsPage.verifyUserNotExists(admin.email);
   });
 
-  test("createRegionalAdmin - should create regional administrator with profile and label", {tag: [`@regression`]}, async () => {
-    await adminAccountsPage.createProfile();
-    await adminAccountsPage.createWiFiNetwork();
-    await adminAccountsPage.createLabel();
+  test("createRegionalAdmin - should create regional administrator with profile and label", {tag: [`@regression`]}, async ({ regionalAdmin }) => {
     await adminAccountsPage.navigateToAdminAccounts();
-    const newUser = buildAdminUser(adminAccountsData.users.regionalAdmin);
+    await adminAccountsPage.createRegionalAdmin(regionalAdmin);
 
-    await adminAccountsPage.createRegionalAdmin(newUser);
-
-    await adminAccountsPage.searchUser(newUser.email);
-    await adminAccountsPage.verifyUserExists(newUser.email);
-    await adminAccountsPage.selectUserByEmail(newUser.email);
+    await adminAccountsPage.searchUser(regionalAdmin.email);
+    await adminAccountsPage.verifyUserExists(regionalAdmin.email);
+    await adminAccountsPage.selectUserByEmail(regionalAdmin.email);
     await adminAccountsPage.deleteSelectedUser();
-    await adminAccountsPage.cleanupTest();
-    await adminAccountsPage.deleteProfile();
-    await adminAccountsPage.deleteLabel();
-    await adminAccountsPage.deleteWiFiNetwork();
+    await adminAccountsPage.verifyUserNotExists(regionalAdmin.email);
   });
 
   test("completeWorkflowAdmins - should perform complete workflow: sort, filter, create, and delete", {tag: [`@smoke`, `@regression`]}, async () => {
