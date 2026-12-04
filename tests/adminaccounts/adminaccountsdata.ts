@@ -8,10 +8,6 @@ export const adminAccountsData = {
     wifiNetworksLink: "Wi-Fi Networks",
   },
 
-  labels: {
-    wifiLabel: "Automation Wifi",
-  },
-
   sortColumns: {
     name: "Name",
     email: "Email",
@@ -70,8 +66,6 @@ export const adminAccountsData = {
     regionalAdmin: {
       password: "PLaywright123!",
       role: "REGIONAL_ADMINISTRATOR",
-      label: "Automation Label",
-      profileLabel: "Test Profile Label",
     },
   },
 
