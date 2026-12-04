@@ -2,28 +2,30 @@ import { Page, expect, FrameLocator } from "@playwright/test";
 import * as helpers from "../../utils/helpers";
 import { waitForApplicationToast } from "./application.helpers";
 import { applicationManagementData } from "./applicationmanagementdata";
+import { openSideMenuPage } from "../../utils/sideMenu";
 
-const { navigation } = applicationManagementData;
+const { navigation, paths } = applicationManagementData;
 
 export class ApplicationManagementPage {
   constructor(private page: Page) {}
 
+  /** Waits for the side menu; each navigateTo* below opens the group itself. */
   async navigateToApplicationManagement() {
-    await this.page
-      .getByRole("menuitem", { name: navigation.applicationManagement })
-      .click();
+    await expect(
+      this.page.getByRole("menuitem", { name: navigation.applicationManagement, exact: true })
+    ).toBeVisible({ timeout: 60_000 });
+  }
+
+  private async openApplicationPage(linkName: string, path: string) {
+    await openSideMenuPage(this.page, navigation.applicationManagement, linkName, path);
   }
 
   async navigateToManagedApplications() {
-    await this.page
-      .getByRole("menuitem", { name: navigation.managedApplications })
-      .click();
+    await this.openApplicationPage(navigation.managedApplications, paths.managedApplications);
   }
 
   async navigateToPublicApplications() {
-    await this.page
-      .getByRole("menuitem", { name: navigation.publicApplications })
-      .click();
+    await this.openApplicationPage(navigation.publicApplications, paths.publicApplications);
     // Wait for the Google Play iframe to fully load
     await this.page
       .locator('iframe:visible[src*="play.google.com"]')
@@ -32,15 +34,11 @@ export class ApplicationManagementPage {
   }
 
   async navigateToWebApplications() {
-    await this.page
-      .getByRole("menuitem", { name: navigation.webApplications })
-      .click();
+    await this.openApplicationPage(navigation.webApplications, paths.webApplications);
   }
 
   async navigateToSystemApplications() {
-    await this.page
-      .getByRole("menuitem", { name: navigation.systemApplications })
-      .click();
+    await this.openApplicationPage(navigation.systemApplications, paths.systemApplications);
   }
 
   async addManagedApplication(appName: string, packageName: string) {

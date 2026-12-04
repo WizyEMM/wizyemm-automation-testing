@@ -1,4 +1,5 @@
 import { Page, expect } from "@playwright/test";
+import { openSideMenuPage } from "../../utils/sideMenu";
 import { userConfigurationData } from "./userconfigurationdata";
 
 export class UserConfigurationPage {
@@ -62,30 +63,8 @@ export class UserConfigurationPage {
     await expect(this.configurationItem).toBeVisible({ timeout: 60_000 });
   }
 
-  /**
-   * The side menu re-renders shortly after load (extra items arrive), which
-   * collapses the Configuration submenu. Retry open + click until the URL
-   * shows we actually landed on the page.
-   */
-  private async openConfigurationPage(
-    linkName: string,
-    path: string
-  ): Promise<void> {
-    const link = this.page
-      .locator("ul.ant-menu-root")
-      .getByRole("link", { name: linkName, exact: true });
-
-    await expect(async () => {
-      if (
-        (await this.configurationItem.getAttribute("aria-expanded")) !== "true"
-      ) {
-        await this.configurationItem.click({ timeout: 5_000 });
-      }
-      await link.click({ timeout: 2_000 });
-      await expect(this.page).toHaveURL(new RegExp(`${path}(\\?|$)`), {
-        timeout: 5_000,
-      });
-    }).toPass({ timeout: 45_000 });
+  private async openConfigurationPage(linkName: string, path: string): Promise<void> {
+    await openSideMenuPage(this.page, userConfigurationData.navigation.configuration, linkName, path);
   }
 
   async navigateToUsers() {
