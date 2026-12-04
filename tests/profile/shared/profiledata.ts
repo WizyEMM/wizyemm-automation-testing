@@ -183,6 +183,8 @@ export const ProfileData = {
   policies: {
     bluetoothPolicy: "Set blue",
     cameraDisabled: "Camera disabled",
+    // BYOD (work profile) has no Bluetooth policies.
+    screenCaptureDisabled: "Disable screen capture",
   },
 };
 
