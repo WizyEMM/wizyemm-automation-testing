@@ -17,7 +17,7 @@ type ProfileFixtures = {
   byodProfile: TestProfile;
 };
 
-const PROFILE_TYPES = {
+export const PROFILE_TYPES = {
   fm: "Fully managed",
   cope: "Company-owned with work profile",
   byod: "Personally owned with work profile",

@@ -12,19 +12,6 @@ export const AutomationProfiles = {
   fm: "Automation - FM",
 } as const;
 
-/**
- * Fixed names for the profiles the Profile Management suite creates.
- * Each run deletes any profile with these names before creating it again, so a failed run's
- * leftovers are removed on the next run. Names avoid regex characters such as "(" because
- * table rows are matched with a regex.
- */
-export const ManagedProfiles = {
-  fm: { name: "Automation Create - FM", type: "Fully managed" },
-  cope: { name: "Automation Create - COPE", type: "Company-owned with work profile" },
-  byod: { name: "Automation Create - BYOD", type: "Personally owned with work profile" },
-  renamedFm: "Automation Rename - FM",
-} as const;
-
 export const ProfileData = {
   profiles: {
     apps: "Playwright Apps",
