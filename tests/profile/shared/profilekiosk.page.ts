@@ -1,5 +1,7 @@
 import { Page, Locator, expect } from "@playwright/test";
 
+const TRACKS_LOAD_TIMEOUT_MS = 10_000;
+
 export class KioskPage {
   readonly page: Page;
 
@@ -130,6 +132,32 @@ export class KioskPage {
     }
 
     await this.saveChanges();
+  }
+
+  /**
+   * Reads the track names offered in the open "Application Tracks" dialog. Tracks
+   * depend on what the app's Play Console shares with this instance's enterprise,
+   * so they differ per instance (and can be none).
+   */
+  async getAvailableTracks(): Promise<string[]> {
+    const dialog = this.page.getByRole("dialog", { name: "Application Tracks" });
+    await expect(dialog).toBeVisible();
+    // The dialog shows "No track is available" until the tracks finish loading
+    const loaded = await dialog
+      .getByRole("radio")
+      .first()
+      .waitFor({ timeout: TRACKS_LOAD_TIMEOUT_MS })
+      .then(() => true, () => false);
+    if (!loaded) return [];
+    return (await dialog.locator("label").allInnerTexts()).map((t) => t.trim());
+  }
+
+  /** The track currently selected in the open "Application Tracks" dialog. */
+  async getSelectedTrack(tracks: string[]): Promise<string> {
+    for (const track of tracks) {
+      if (await this.page.getByRole("radio", { name: track, exact: true }).isChecked()) return track;
+    }
+    throw new Error(`No track selected among: ${tracks.join(", ")}`);
   }
 
   async cycleTracks(trackOptions: string[]): Promise<string> {

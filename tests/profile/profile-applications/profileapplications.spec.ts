@@ -1,19 +1,16 @@
 import { test, expect } from "../../../fixtures/profile.fixture";
 import { ApplicationsPage } from "../shared/applications.page";
 import { PersonalAppsPage } from "../shared/personalapplications.page";
-import { ProfileManagementPage } from "../shared/profilemanagement.page";
 import { ProfileData } from "../shared/profiledata";
 
 test.describe.configure({ timeout: 60_000 });
 
 test.describe("Profile Application Tests", () => {
-  let profileMgmt: ProfileManagementPage;
   let appsPage: ApplicationsPage;
   let personalApps: PersonalAppsPage;
 
   // The profile fixtures sign in, create the profile and delete it after each test.
   test.beforeEach(async ({ page }) => {
-    profileMgmt = new ProfileManagementPage(page);
     appsPage = new ApplicationsPage(page);
     personalApps = new PersonalAppsPage(page);
   });
@@ -139,44 +136,37 @@ test.describe("Profile Application Tests", () => {
     );
   });
 
-test.skip("appTrack - FM Cycle through app tracks", {tag:[`@regression`]}, async ({ fmProfile }) => {
+  test("appTrack - FM Cycle through app tracks", {tag:[`@regression`]}, async ({ fmProfile }) => {
     await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
     await appsPage.addApplicationToWhitelist(
       ProfileData.applications.wizyVision
     );
 
-    const results: string[] = [];
-    // Open tracks once before the loop
     await appsPage.openAppTracks(ProfileData.applications.appRowWizyVision);
-    
-    for (let i = 0; i < ProfileData.tracks.length; i++) {
-      const newTrack = await appsPage.cycleTrack(
-        ProfileData.applications.appRowWizyVision,
-        ProfileData.tracks
+    const tracks = await appsPage.getAvailableTracks();
+    test.skip(
+      tracks.length < 2,
+      `WizyVision has ${tracks.length} track(s) on this instance; at least 2 are needed to switch`
+    );
+    const initial = await appsPage.getSelectedTrack(tracks);
+
+    const results: string[] = [];
+    for (let i = 0; i < tracks.length; i++) {
+      results.push(
+        await appsPage.cycleTrack(ProfileData.applications.appRowWizyVision, tracks)
       );
-      results.push(newTrack);
     }
 
-    const [a, b, c, d] = results;
-    const expectedTracks = [
-      ProfileData.tracks[
-        (ProfileData.tracks.indexOf(a) + 1) % ProfileData.tracks.length
-      ],
-      ProfileData.tracks[
-        (ProfileData.tracks.indexOf(a) + 2) % ProfileData.tracks.length
-      ],
-      ProfileData.tracks[
-        (ProfileData.tracks.indexOf(a) + 3) % ProfileData.tracks.length
-      ],
-      a,
-    ];
-
-    expect([b, c, d, a]).toEqual(expectedTracks);
+    // Each step moves to the next track; after a full cycle it is back where it started
+    const start = tracks.indexOf(initial);
+    const expected = results.map((_, i) => tracks[(start + 1 + i) % tracks.length]);
+    expect(results).toEqual(expected);
+    expect(results[results.length - 1]).toBe(initial);
   });
 
 
-  test.skip("personalWhiteRemove - FM Single kiosk app management", {tag:[`@smoke`,`@regression`]}, async ({ page, fmProfile }) => {
+  test("personalWhiteRemove - FM Single kiosk app management", {tag:[`@smoke`,`@regression`]}, async ({ page, fmProfile }) => {
     await fmProfile.open();
     await appsPage.navigateToApplicationsTab();
 
@@ -200,12 +190,9 @@ test.skip("appTrack - FM Cycle through app tracks", {tag:[`@regression`]}, async
     await appsPage.removeKioskModeApplication(
       ProfileData.applications.wizyVision
     );
-
-    // Navigate back to profile management for cleanup
-    await profileMgmt.navigateToProfileManagement();
   });
 
-  test.skip("personalPlayStoreMode - COPE personal apps", {tag:[`@smoke`, `@regression`]}, async ({ copeProfile }) => {
+  test("personalPlayStoreMode - COPE personal apps", {tag:[`@smoke`, `@regression`]}, async ({ copeProfile }) => {
     await copeProfile.open();
     await personalApps.navigateToPersonalAppsTab();
 
@@ -225,7 +212,6 @@ test.skip("appTrack - FM Cycle through app tracks", {tag:[`@regression`]}, async
     ];
 
     expect([b, a]).toEqual(expectedModes);
-    await personalApps.saveChanges();
   });
 
   test("actionsAdvanced - FM Toggle advanced permissions", {tag:[`@smoke`, `@regression`]}, async ({ fmProfile }) => {

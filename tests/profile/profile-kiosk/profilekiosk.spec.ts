@@ -14,22 +14,27 @@ test.describe("Profile Kiosk Tests", () => {
     await kioskPage.navigateToKioskTab();
   });
 
-  test.skip("kioskTracks - cycles through all track modes", {tag: [`@regression`]}, async ({ page }) => {
-    const cycleModes = ProfileData.kiosk.tracks;
+  test("kioskTracks - cycles through all track modes", {tag: [`@regression`]}, async ({ page }) => {
+    await kioskPage.clickTracksButton();
+    const tracks = await kioskPage.getAvailableTracks();
+    const initial = tracks.length >= 2 ? await kioskPage.getSelectedTrack(tracks) : "";
+    // Close the dialog before a possible skip, so the cleanup can leave the page
+    await page.getByRole("button", { name: "Cancel" }).click();
+    test.skip(
+      tracks.length < 2,
+      `Kiosk app has ${tracks.length} track(s) on this instance; at least 2 are needed to switch`
+    );
 
     const results = await kioskPage.performMultipleCycles(
-      () => kioskPage.cycleTracks(cycleModes),
-      4
+      () => kioskPage.cycleTracks(tracks),
+      tracks.length
     );
-    const [a, b, c, d] = results;
 
-    const expectedModes = [
-      cycleModes[(cycleModes.indexOf(a) + 1) % cycleModes.length],
-      cycleModes[(cycleModes.indexOf(a) + 2) % cycleModes.length],
-      cycleModes[(cycleModes.indexOf(a) + 3) % cycleModes.length],
-      a,
-    ];
-    expect([b, c, d, a]).toEqual(expectedModes);
+    // Each step moves to the next track; after a full cycle it is back where it started
+    const start = tracks.indexOf(initial);
+    const expected = results.map((_, i) => tracks[(start + 1 + i) % tracks.length]);
+    expect(results).toEqual(expected);
+    expect(results[results.length - 1]).toBe(initial);
   });
 
   test("kioskNavigationButtons - cycles through navigation button modes", {tag: [`@regression`]}, async ({

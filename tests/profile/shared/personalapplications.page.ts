@@ -20,36 +20,24 @@ export class PersonalAppsPage {
     await this.personalAppsTab.click();
   }
 
-  private getModeLocator(): Locator {
-    const settingRow = this.page
-      .getByRole("listitem")
-      .filter({ hasText: "Play Store Mode" });
-    return settingRow.locator('[role="combobox"]');
+  /** The mode picker under "Mode Selection" shows the selected mode as its title. */
+  private async getModeSelect(modes: string[]): Promise<{ mode: string; select: Locator }> {
+    const visible = modes.map((mode) => this.page.getByTitle(mode, { exact: true }).first());
+    await expect(visible.reduce((a, b) => a.or(b))).toBeVisible();
+    for (let i = 0; i < modes.length; i++) {
+      if (await visible[i].isVisible()) return { mode: modes[i], select: visible[i] };
+    }
+    throw new Error(`None of the modes is selected: ${modes.join(", ")}`);
   }
 
   async getCurrentPlayStoreMode(modes: string[]): Promise<string> {
-    const currentModeLocator = this.getModeLocator();
-    await expect(currentModeLocator).toBeVisible();
-
-    const currentMode = (await currentModeLocator.textContent())?.trim() ?? "";
-
-    if (!modes.includes(currentMode)) {
-      throw new Error(`Current mode "${currentMode}" not found in mode list`);
-    }
-
-    return currentMode;
+    return (await this.getModeSelect(modes)).mode;
   }
 
-  async selectPlayStoreMode(mode: string): Promise<void> {
-    const settingRowLocator = this.page
-      .getByRole("listitem")
-      .filter({ hasText: "Play Store Mode" });
-
-    await settingRowLocator.getByRole("combobox").click();
-
-    const modeOption = this.page.getByText(mode).last();
-
-    await modeOption.click();
+  async selectPlayStoreMode(mode: string, modes: string[]): Promise<void> {
+    const { select } = await this.getModeSelect(modes);
+    await select.click();
+    await this.page.getByTitle(mode, { exact: true }).last().click();
     await this.yesButton.click();
   }
 
@@ -58,7 +46,7 @@ export class PersonalAppsPage {
     const currentIndex = modes.indexOf(currentMode);
     const nextMode = modes[(currentIndex + 1) % modes.length];
 
-    await this.selectPlayStoreMode(nextMode);
+    await this.selectPlayStoreMode(nextMode, modes);
     await this.saveButton.click();
     await this.page.waitForResponse(
       (resp) =>

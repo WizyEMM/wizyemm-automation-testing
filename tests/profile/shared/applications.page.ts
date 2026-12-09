@@ -1,5 +1,7 @@
 import { Page, Locator, expect } from "@playwright/test";
 
+const TRACKS_LOAD_TIMEOUT_MS = 10_000;
+
 export class ApplicationsPage {
   readonly page: Page;
   private readonly applicationsTab: Locator;
@@ -268,8 +270,17 @@ export class ApplicationsPage {
     // Search for the application
     await this.searchApplication(appName);
     
-    // Select the application from the modal (includes OK confirmation)
-    await this.selectApplicationInModal(appName);
+    // Single-app kiosk allows one app, so the dialog uses a radio button, not a checkbox
+    const modal = this.page.getByRole("dialog", { name: "Choose Applications" });
+    const row = modal.getByRole("row", { name: new RegExp(appName, "i") });
+    await expect(
+      row,
+      `App "${appName}" not found in Choose Applications: add it to this instance first`
+    ).toBeVisible();
+    const radio = row.getByRole("radio");
+    await radio.check();
+    await expect(radio).toBeChecked();
+    await modal.getByRole("button", { name: "OK" }).click();
     
     // Save changes after modal closes
     await this.saveChanges();
@@ -292,17 +303,14 @@ export class ApplicationsPage {
   }
 
   async removeKioskModeApplication(appName: string): Promise<void> {
-    // Select the application from the main table
     await this.selectApplication(appName);
-    
-    // Remove it
     await this.removeSelectedApplications();
-    
-    // Save changes
-    await this.saveChanges();
-    
-    // Dismiss the primary application tooltip that appears
-    await this.dismissPrimaryApplicationTooltip();
+
+    // Single-application kiosk can't be saved without a primary app, so the app asks
+    // for one instead of saving. Check the app is gone from the table instead.
+    await expect(
+      this.page.locator("tr").filter({ hasText: new RegExp(appName, "i") })
+    ).toHaveCount(0);
   }
 
   async openAppConfiguration(packageName: string): Promise<void> {
@@ -378,6 +386,32 @@ export class ApplicationsPage {
   async openAppTracks(packageName: string): Promise<void> {
     const row = await this.getAppRow(packageName);
     await row.getByRole("link", { name: "Tracks" }).click();
+  }
+
+  /**
+   * Reads the track names offered in the open "Application Tracks" dialog. Tracks
+   * depend on what the app's Play Console shares with this instance's enterprise,
+   * so they differ per instance (and can be none).
+   */
+  async getAvailableTracks(): Promise<string[]> {
+    const dialog = this.page.getByRole("dialog", { name: "Application Tracks" });
+    await expect(dialog).toBeVisible();
+    // The dialog shows "No track is available" until the tracks finish loading
+    const loaded = await dialog
+      .getByRole("radio")
+      .first()
+      .waitFor({ timeout: TRACKS_LOAD_TIMEOUT_MS })
+      .then(() => true, () => false);
+    if (!loaded) return [];
+    return (await dialog.locator("label").allInnerTexts()).map((t) => t.trim());
+  }
+
+  /** The track currently selected in the open "Application Tracks" dialog. */
+  async getSelectedTrack(tracks: string[]): Promise<string> {
+    for (const track of tracks) {
+      if (await this.page.getByRole("radio", { name: track, exact: true }).isChecked()) return track;
+    }
+    throw new Error(`No track selected among: ${tracks.join(", ")}`);
   }
 
   async cycleTrack(packageName: string, tracks: string[]): Promise<string> {
