@@ -1,46 +1,45 @@
-import { test, expect } from "../../_base/jamfTest";
+import { faker } from "@faker-js/faker";
+import {
+  test as profileTest,
+  expect,
+  buildTestProfileName,
+  PROFILE_TYPES,
+} from "../../../fixtures/profile.fixture";
 import config from "../../../utils/env";
 import { ProfileManagementPage } from "../shared/profilemanagement.page";
-import { generateUniqueProfileName, AutomationProfiles, ManagedProfiles } from "../shared/profiledata";
-import {
-  getCreatedProfile,
-  setCreatedProfile,
-  getModifiedProfile,
-  setModifiedProfile,
-  hasCreatedProfile,
-  hasModifiedProfile,
-  clearAllProfiles,
-} from "../shared/profileDataStore";
+import { AutomationProfiles } from "../shared/profiledata";
 
-type CreatedType = "fm" | "cope" | "byod";
+/** Own time limit for deleting, so a test that times out still deletes what it made. */
+const CLEANUP_FIXTURE_TIMEOUT_MS = 90_000;
+
+/**
+ * Each test deletes the profiles it made, pass or fail. Tests call
+ * deleteAfterTest(name) before the step that creates a profile under that name.
+ */
+const test = profileTest.extend<{ deleteAfterTest: (name: string) => void }>({
+  deleteAfterTest: [
+    async ({ page }, use) => {
+      const names: string[] = [];
+      await use((name) => names.push(name));
+
+      const profiles = new ProfileManagementPage(page);
+      for (const name of names) {
+        try {
+          await page.keyboard.press("Escape"); // close a dialog a failed test may have left open
+          await page.goto(`${config.baseUrl}/dashboard`);
+          await profiles.navigateToProfileManagement();
+          await profiles.deleteAllProfilesWithName(name);
+        } catch (error) {
+          console.warn(`Could not delete test profile "${name}":`, error);
+        }
+      }
+    },
+    { timeout: CLEANUP_FIXTURE_TIMEOUT_MS },
+  ],
+});
 
 test.describe("Profile Management", () => {
   let profileMgmt: ProfileManagementPage;
-  let unlinkedProfileName: string | undefined;
-
-  /** Every profile this suite may create: the fixed names plus the duplicate (its name comes from the app). */
-  const suiteProfileNames = (): string[] => {
-    const names: string[] = [
-      ManagedProfiles.fm.name,
-      ManagedProfiles.cope.name,
-      ManagedProfiles.byod.name,
-      ManagedProfiles.renamedFm,
-    ];
-    if (hasModifiedProfile("duplicatedCope")) names.push(getModifiedProfile("duplicatedCope"));
-    return names;
-  };
-
-  /** Deletes any leftover with the fixed name, creates the profile, checks it's in the table, then stores it. */
-  const createManagedProfile = async (type: CreatedType): Promise<void> => {
-    const { name, type: profileType } = ManagedProfiles[type];
-
-    await profileMgmt.ensureCleanProfile(name);
-    await profileMgmt.createProfile(name, profileType);
-    await profileMgmt.navigateToProfileManagement();
-    expect(await profileMgmt.profileExists(name), `"${name}" should be in the table`).toBe(true);
-
-    setCreatedProfile(type, name);
-  };
 
   test.beforeEach(async ({ page }) => {
     // Navigate to dashboard to trigger auth from storageState
@@ -50,14 +49,17 @@ test.describe("Profile Management", () => {
     await profileMgmt.navigateToProfileManagement();
   });
 
-  // deleteUnlinkedProfile: remove its profile even if the delete step failed.
-  test.afterEach(async () => {
-    if (!unlinkedProfileName) return;
-    const name = unlinkedProfileName;
-    unlinkedProfileName = undefined;
+  /** Creates the profile (deleted after the test) and checks it shows in the table. */
+  const createAndCheckProfile = async (
+    name: string,
+    mode: string,
+    deleteAfterTest: (name: string) => void
+  ): Promise<void> => {
+    deleteAfterTest(name);
+    await profileMgmt.createProfile(name, mode);
     await profileMgmt.navigateToProfileManagement();
-    await profileMgmt.deleteAllProfilesWithName(name);
-  });
+    expect(await profileMgmt.profileExists(name), `"${name}" should be in the table`).toBe(true);
+  };
 
   test("filterAndSearch - Test sorting and filtering", async ({ page }) => {
     const profilePage = new ProfileManagementPage(page);
@@ -142,53 +144,34 @@ test.describe("Profile Management", () => {
     }
   });
 
-  // Create → modify → delete share profiles through the data store and run in file order.
-  // Profiles have fixed names: each create first deletes any leftover with that name.
-
-  test("createFM - Fully Managed Profile", async () => {
-    await createManagedProfile("fm");
+  test("createFM - Fully Managed Profile", async ({ deleteAfterTest }, testInfo) => {
+    await createAndCheckProfile(buildTestProfileName(testInfo), PROFILE_TYPES.fm, deleteAfterTest);
   });
 
-  test("createCOPE - Company-Owned Profile", async () => {
-    await createManagedProfile("cope");
+  test("createCOPE - Company-Owned Profile", async ({ deleteAfterTest }, testInfo) => {
+    await createAndCheckProfile(buildTestProfileName(testInfo), PROFILE_TYPES.cope, deleteAfterTest);
   });
 
-  test("createBYOD - Personally-Owned Profile", async () => {
-    await createManagedProfile("byod");
+  test("createBYOD - Personally-Owned Profile", async ({ deleteAfterTest }, testInfo) => {
+    await createAndCheckProfile(buildTestProfileName(testInfo), PROFILE_TYPES.byod, deleteAfterTest);
   });
 
-  test("renameProfile - Rename FM profile", async () => {
-    test.skip(!hasCreatedProfile("fm"), "Needs the profile from createFM");
-    const renamedName = ManagedProfiles.renamedFm;
+  test("renameProfile - Rename FM profile", async ({ fmProfile, deleteAfterTest }) => {
+    const renamedName = `Auto renamed - ${faker.string.alphanumeric({ length: 5, casing: "lower" })}`;
+    deleteAfterTest(renamedName); // fmProfile deletes the original name
 
-    await profileMgmt.ensureCleanProfile(renamedName);
-    await profileMgmt.renameProfile(getCreatedProfile("fm"), renamedName);
-    setModifiedProfile("renamedFm", renamedName);
+    await profileMgmt.renameProfile(fmProfile.name, renamedName);
 
-    expect(await profileMgmt.profileExists(renamedName)).toBe(true);
-  });
-
-  test("verifyRenamedProfile - Confirm FM was renamed with metadata", async () => {
-    test.skip(!hasModifiedProfile("renamedFm"), "Needs the profile from renameProfile");
-    const renamedName = getModifiedProfile("renamedFm");
-
-    expect(await profileMgmt.profileExists(renamedName)).toBe(true);
+    expect(await profileMgmt.profileExists(renamedName), `"${renamedName}" should be in the table`).toBe(true);
     await profileMgmt.openProfileDetailsFromTable(renamedName);
     await profileMgmt.verifyLastUpdateFields();
   });
 
-  test("duplicateProfile - Duplicate COPE profile", async () => {
-    test.skip(!hasCreatedProfile("cope"), "Needs the profile from createCOPE");
-
-    const duplicatedName = await profileMgmt.duplicateProfile(getCreatedProfile("cope"));
-    setModifiedProfile("duplicatedCope", duplicatedName);
-
-    expect(await profileMgmt.countProfilesWithName(duplicatedName)).toBeGreaterThanOrEqual(1);
-  });
-
-  test("verifyDuplicatedProfile - Confirm COPE duplication with metadata", async () => {
-    test.skip(!hasModifiedProfile("duplicatedCope"), "Needs the profile from duplicateProfile");
-    const duplicatedName = getModifiedProfile("duplicatedCope");
+  test("duplicateProfile - Duplicate COPE profile", async ({ copeProfile, deleteAfterTest }) => {
+    // The app names the copy after the original, so copeProfile's cleanup would find it
+    // too; deleteAfterTest covers a copy name that doesn't contain the original.
+    const duplicatedName = await profileMgmt.duplicateProfile(copeProfile.name);
+    deleteAfterTest(duplicatedName);
 
     expect(await profileMgmt.countProfilesWithName(duplicatedName)).toBeGreaterThanOrEqual(1);
     await profileMgmt.openProfileDetailsFromTable(duplicatedName);
@@ -202,25 +185,11 @@ test.describe("Profile Management", () => {
     expect(await profileMgmt.deleteProfile(linkedProfileName)).toBe(false);
   });
 
-  test("deleteUnlinkedProfile - Should Succeed", async () => {
-    unlinkedProfileName = generateUniqueProfileName("Delete-Unlinked");
+  test("deleteUnlinkedProfile - Should Succeed", async ({ deleteAfterTest }, testInfo) => {
+    const name = buildTestProfileName(testInfo);
+    deleteAfterTest(name); // in case the delete step fails
 
-    await profileMgmt.createProfile(unlinkedProfileName, ManagedProfiles.fm.type);
-    expect(await profileMgmt.deleteProfile(unlinkedProfileName)).toBe(true);
-  });
-
-  test("cleanupCreatedProfiles - Delete all profiles from Create suite", async () => {
-    test.setTimeout(120_000); // searches every suite profile name, ~50 s
-    for (const name of suiteProfileNames()) {
-      await profileMgmt.deleteAllProfilesWithName(name);
-    }
-    clearAllProfiles();
-  });
-
-  test("verifyCleanup - Confirm all test profiles are deleted", {tag: [`@smoke`, `@regression`]}, async () => {
-    test.setTimeout(120_000); // searches every suite profile name, ~50 s
-    for (const name of suiteProfileNames()) {
-      expect(await profileMgmt.profileExists(name), `"${name}" should be deleted`).toBe(false);
-    }
+    await profileMgmt.createProfile(name, PROFILE_TYPES.fm);
+    expect(await profileMgmt.deleteProfile(name)).toBe(true);
   });
 });
