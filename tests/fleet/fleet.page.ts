@@ -1,8 +1,9 @@
 import { Page, Locator, expect } from "@playwright/test";
-import { openSideMenuPage } from "../../utils/sideMenu";
+import { SideMenu } from "../../components/sideMenu.component";
 
 export class fleetManagementPage {
   readonly page: Page;
+  private readonly sideMenu: SideMenu;
 
   private readonly refreshButton: Locator;
   private readonly filterButton: Locator;
@@ -15,6 +16,7 @@ export class fleetManagementPage {
 
   constructor(page: Page) {
     this.page = page;
+    this.sideMenu = new SideMenu(page);
 
     this.refreshButton = page.getByRole("button", { name: "Refresh" });
     this.filterButton = page.getByRole("button", { name: "filter" });
@@ -27,23 +29,23 @@ export class fleetManagementPage {
   }
 
   async navigateToApplicationLogs() {
-    await openSideMenuPage(this.page, "Fleet Management", "Application Logs", "/devices/manage/logs");
+    await this.sideMenu.open({ group: "Fleet Management", link: "Application Logs", path: "/devices/manage/logs" });
   }
 
   async navigateToGeolocation() {
-    await openSideMenuPage(this.page, "Fleet Tracking", "Geolocation", "/devices/track/map");
+    await this.sideMenu.open({ group: "Fleet Tracking", link: "Geolocation", path: "/devices/track/map" });
   }
 
   async navigateToGeofencing() {
-    await openSideMenuPage(this.page, "Fleet Tracking", "Geofencing", "/devices/track/geofencing");
+    await this.sideMenu.open({ group: "Fleet Tracking", link: "Geofencing", path: "/devices/track/geofencing" });
   }
 
   async navigateToWifiNetworks() {
-    await openSideMenuPage(this.page, "Configuration", "Wi-Fi Networks", "/config/wifi");
+    await this.sideMenu.open({ group: "Configuration", link: "Wi-Fi Networks", path: "/config/wifi" });
   }
 
   async navigateToAndroidDeviceList() {
-    await openSideMenuPage(this.page, "Fleet Management", "Android Device List", "/devices/manage/list");
+    await this.sideMenu.open({ group: "Fleet Management", link: "Android Device List", path: "/devices/manage/list" });
   }
 
   async clickRefresh() {

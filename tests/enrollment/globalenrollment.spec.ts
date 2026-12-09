@@ -19,7 +19,6 @@ test.describe("Enrollment - Locale and Timezone Configuration", () => {
   });
 
   test("qrConfiguration - should configure locale, timezone, and wifi settings for QR code", {tag: [`@smoke`,`@regression`]}, async () => {
-    await enrollmentPage.navigateToEnrollment();
     await enrollmentPage.navigateToGlobalQRCode();
 
     await enrollmentPage.toggleSystemApps();

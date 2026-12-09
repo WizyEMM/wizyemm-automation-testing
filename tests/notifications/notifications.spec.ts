@@ -14,7 +14,6 @@ test.describe("Notification Settings", () => {
     await expect(page).toHaveURL(/dashboard/);
 
     notificationsPage = new NotificationsPage(page);
-    await notificationsPage.navigateToNotifications();
   });
 
   test("notifEmailSettings - should configure notification settings and verify email frequency options", { tag: [`@smoke`, `@regression`] }, async () => {

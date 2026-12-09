@@ -8,6 +8,7 @@ import {
 } from "./adminaccounts.helpers";
 import { AdminAccountsPagination } from "./components/adminaccounts.pagination";
 import { AdminAccountsColumns } from "./components/adminaccounts.columns";
+import { SideMenu } from "../../components/sideMenu.component";
 
 /**
  * Admin Accounts: search/refresh GET 200, create POST 201, DELETE 5s + 200/204; navigate uses URL + table
@@ -25,6 +26,7 @@ export interface AdminUser {
 
 export class AdminAccountsPage {
   private readonly page: Page;
+  private readonly sideMenu: SideMenu;
   readonly pagination: AdminAccountsPagination;
   readonly columns: AdminAccountsColumns;
 
@@ -49,6 +51,7 @@ export class AdminAccountsPage {
 
   constructor(page: Page) {
     this.page = page;
+    this.sideMenu = new SideMenu(page);
     this.pagination = new AdminAccountsPagination(page);
     this.columns = new AdminAccountsColumns(page);
     this.createButton = page.getByRole("button", { name: "Create" });
@@ -105,23 +108,16 @@ export class AdminAccountsPage {
     await expect(this.updateDialog).toBeHidden();
   }
 
-  /**
-   * Deletes the regional admin's test profile (and any leftovers with the same name).
-   * Ticks only rows whose name matches, never the "Select all" header checkbox,
-   * so it can't remove other profiles.
-   */
   private get manageLabelsDialog(): Locator {
     return this.page.getByRole("dialog", { name: "Manage Labels" });
   }
 
   private async openManageLabels(): Promise<void> {
-    await this.page
-      .getByRole("menuitem", { name: adminAccountsData.navigation.fleetManagementLink })
-      .click();
-    const deviceListLink = this.page.getByRole("link", {
-      name: adminAccountsData.navigation.androidDeviceListLink,
+    await this.sideMenu.open({
+      group: adminAccountsData.navigation.fleetManagementLink,
+      link: adminAccountsData.navigation.androidDeviceListLink,
+      path: "/devices/manage/list",
     });
-    await deviceListLink.click();
     // Opens a menu with Create and Edit/Delete.
     await this.page.getByRole("button", { name: "Manage Labels" }).click();
   }
@@ -187,15 +183,8 @@ export class AdminAccountsPage {
       return;
     }
 
-    // URL + table — client nav may not refetch list (cache) or may return 304; mandatory GET+200 caused timeouts.
-    await Promise.all([
-      this.page.waitForURL(/\/admin-accounts$/),
-      this.page
-        .getByRole("link", {
-          name: adminAccountsData.navigation.adminAccountsLink,
-        })
-        .click(),
-    ]);
+    // Check the URL and the table, not the list GET: client-side nav may serve it from cache (or 304).
+    await this.sideMenu.open({ link: adminAccountsData.navigation.adminAccountsLink, path: "/admin-accounts" });
     await waitForAdminTable(this.page);
   }
 
