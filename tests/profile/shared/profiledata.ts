@@ -60,8 +60,6 @@ export const ProfileData = {
     offlineMode: "Enabled Offline Mode",
   },
 
-  tracks: ["Closed testing - Wizy", "beta", "alpha", "Production"],
-
   advancedPermissions: [
     "Manage certificatesGrants",
     "Manage configurationsGrants",
@@ -156,8 +154,6 @@ export const ProfileData = {
   },
 
   kiosk: {
-    tracks: ["Production", "Delta", "alpha", "Gamma"],
-
     navigationButtons: ["Enabled", "Disabled", "Home button only"],
 
     powerButton: ["Available", "Blocked"],
