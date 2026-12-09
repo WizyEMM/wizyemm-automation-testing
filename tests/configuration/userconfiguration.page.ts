@@ -1,9 +1,13 @@
 import { Page, expect } from "@playwright/test";
-import { openSideMenuPage } from "../../utils/sideMenu";
+import { SideMenu } from "../../components/sideMenu.component";
 import { userConfigurationData } from "./userconfigurationdata";
 
 export class UserConfigurationPage {
-  constructor(private page: Page) {}
+  private readonly sideMenu: SideMenu;
+
+  constructor(private page: Page) {
+    this.sideMenu = new SideMenu(page);
+  }
 
   private get createButton() {
     return this.page.getByRole("button", { name: "Create" });
@@ -64,7 +68,11 @@ export class UserConfigurationPage {
   }
 
   private async openConfigurationPage(linkName: string, path: string): Promise<void> {
-    await openSideMenuPage(this.page, userConfigurationData.navigation.configuration, linkName, path);
+    await this.sideMenu.open({
+      group: userConfigurationData.navigation.configuration,
+      link: linkName,
+      path,
+    });
   }
 
   async navigateToUsers() {

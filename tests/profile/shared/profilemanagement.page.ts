@@ -1,9 +1,10 @@
 import { Page, expect, Locator, Request, Response } from "@playwright/test";
+import { SideMenu } from "../../../components/sideMenu.component";
 
 export class ProfileManagementPage {
   readonly page: Page;
 
-  private readonly profileManagementLink: Locator;
+  private readonly sideMenu: SideMenu;
   private readonly createButton: Locator;
   private readonly saveButton: Locator;
   private readonly okButton: Locator;
@@ -14,9 +15,6 @@ export class ProfileManagementPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.profileManagementLink = page.getByRole("link", {
-      name: "Profile Management",
-    });
     this.createButton = page.getByRole("button", { name: "plus Create" });
     this.saveButton = page.getByRole("button", { name: "Save" });
     this.okButton = page.getByRole("button", { name: "OK" });
@@ -24,6 +22,7 @@ export class ProfileManagementPage {
     this.renameButton = page.getByRole("button", { name: "Rename" });
     this.duplicateButton = page.getByRole("button", { name: "Duplicate" });
     this.leaveButton = page.getByRole("button", { name: "Leave" });
+    this.sideMenu = new SideMenu(page);
   }
 
   // True for /profiles list only, not /profiles/:id/...
@@ -54,13 +53,8 @@ export class ProfileManagementPage {
     };
     this.page.on("request", trackApiRequest);
     try {
-      await this.profileManagementLink.click();
-
-      // Leaving a profile with unsaved changes asks for confirmation before navigating
-      await expect(this.leaveButton.or(this.createButton).first()).toBeVisible();
-      if (await this.leaveButton.isVisible()) {
-        await this.leaveButton.click();
-      }
+      // Retries if the side menu re-renders; confirms "Leave" for unsaved changes.
+      await this.sideMenu.open({ link: "Profile Management", path: "/profiles" });
       await expect(this.createButton).toBeVisible();
       await this.waitForTable();
     } finally {

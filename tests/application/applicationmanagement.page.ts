@@ -2,12 +2,16 @@ import { Page, expect, FrameLocator } from "@playwright/test";
 import * as helpers from "../../utils/helpers";
 import { waitForApplicationToast } from "./application.helpers";
 import { applicationManagementData } from "./applicationmanagementdata";
-import { openSideMenuPage } from "../../utils/sideMenu";
+import { SideMenu } from "../../components/sideMenu.component";
 
 const { navigation, paths } = applicationManagementData;
 
 export class ApplicationManagementPage {
-  constructor(private page: Page) {}
+  private readonly sideMenu: SideMenu;
+
+  constructor(private page: Page) {
+    this.sideMenu = new SideMenu(page);
+  }
 
   /** Waits for the side menu; each navigateTo* below opens the group itself. */
   async navigateToApplicationManagement() {
@@ -17,7 +21,7 @@ export class ApplicationManagementPage {
   }
 
   private async openApplicationPage(linkName: string, path: string) {
-    await openSideMenuPage(this.page, navigation.applicationManagement, linkName, path);
+    await this.sideMenu.open({ group: navigation.applicationManagement, link: linkName, path });
   }
 
   async navigateToManagedApplications() {

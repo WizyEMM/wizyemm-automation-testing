@@ -35,6 +35,7 @@ import * as path from "path";
 import * as fs from "fs";
 import config from "../../utils/env";
 import { performLogin } from "../../utils/authManager";
+import { SideMenu } from "../../components/sideMenu.component";
 
 const JAMF_STORAGE_STATE = path.resolve(
   __dirname,
@@ -121,7 +122,12 @@ async function logInAgain(page: Page): Promise<void> {
   await page.context().storageState({ path: STORAGE_STATE });
 }
 
-export const test = base.extend({
+export const test = base.extend<{ sideMenu: SideMenu }>({
+  /** The app's left side menu; open pages with sideMenu.open({ group, link, path }). */
+  sideMenu: async ({ page }, use) => {
+    await use(new SideMenu(page));
+  },
+
   page: async ({ page }, use) => {
     if (process.env.TEST_ENV === "jamf") {
       const originalGoto = page.goto.bind(page);
