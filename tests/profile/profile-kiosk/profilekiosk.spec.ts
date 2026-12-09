@@ -1,59 +1,40 @@
-import { test, expect } from "../../_base/jamfTest";
-import config from "../../../utils/env";
+import { faker } from "@faker-js/faker";
+import { test, expect } from "../../../fixtures/profile.fixture";
 import { KioskPage } from "../shared/profilekiosk.page";
-import { ProfileManagementPage } from "../shared/profilemanagement.page";
-import { ProfileData, generateUniqueProfileName } from "../shared/profiledata";
+import { ProfileData } from "../shared/profiledata";
 
 test.describe("Profile Kiosk Tests", () => {
   let kioskPage: KioskPage;
-  let profileManagementPage: ProfileManagementPage;
-  let profileName: string;
 
-  test.beforeEach(async ({ page }) => {
-    // Navigate to dashboard to trigger auth from storageState
-    await page.goto(`${config.baseUrl}/dashboard`);
-    await expect(page).toHaveURL(/dashboard/);
-
+  // fmProfile creates a Fully managed profile and deletes it after each test, even on timeout.
+  test.beforeEach(async ({ page, fmProfile }) => {
     kioskPage = new KioskPage(page);
-    profileManagementPage = new ProfileManagementPage(page);
-    profileName = generateUniqueProfileName("Kiosk");
-    await profileManagementPage.navigateToProfileManagement();
-    await profileManagementPage.createProfile(
-      profileName,
-      ProfileData.profiles.type
-    );
+    await fmProfile.open();
     await kioskPage.selectMultiApplicationKiosk();
     await kioskPage.navigateToKioskTab();
   });
 
-  test.afterEach(async ({ page }, testInfo) => {
-    try {
-      await profileManagementPage.navigateToProfileManagement();
-      if (profileName) {
-        await profileManagementPage.deleteAllProfilesWithName(profileName);
-      }
-      console.log(`Cleanup completed for: ${testInfo.title}`);
-    } catch (error) {
-      console.warn(`Cleanup failed for ${testInfo.title}:`, error);
-    }
-  });
-
-  test.skip("kioskTracks - cycles through all track modes", {tag: [`@regression`]}, async ({ page }) => {
-    const cycleModes = ProfileData.kiosk.tracks;
+  test("kioskTracks - cycles through all track modes", {tag: [`@regression`]}, async ({ page }) => {
+    await kioskPage.clickTracksButton();
+    const tracks = await kioskPage.getAvailableTracks();
+    const initial = tracks.length >= 2 ? await kioskPage.getSelectedTrack(tracks) : "";
+    // Close the dialog before a possible skip, so the cleanup can leave the page
+    await page.getByRole("button", { name: "Cancel" }).click();
+    test.skip(
+      tracks.length < 2,
+      `Kiosk app has ${tracks.length} track(s) on this instance; at least 2 are needed to switch`
+    );
 
     const results = await kioskPage.performMultipleCycles(
-      () => kioskPage.cycleTracks(cycleModes),
-      4
+      () => kioskPage.cycleTracks(tracks),
+      tracks.length
     );
-    const [a, b, c, d] = results;
 
-    const expectedModes = [
-      cycleModes[(cycleModes.indexOf(a) + 1) % cycleModes.length],
-      cycleModes[(cycleModes.indexOf(a) + 2) % cycleModes.length],
-      cycleModes[(cycleModes.indexOf(a) + 3) % cycleModes.length],
-      a,
-    ];
-    expect([b, c, d, a]).toEqual(expectedModes);
+    // Each step moves to the next track; after a full cycle it is back where it started
+    const start = tracks.indexOf(initial);
+    const expected = results.map((_, i) => tracks[(start + 1 + i) % tracks.length]);
+    expect(results).toEqual(expected);
+    expect(results[results.length - 1]).toBe(initial);
   });
 
   test("kioskNavigationButtons - cycles through navigation button modes", {tag: [`@regression`]}, async ({
@@ -128,14 +109,21 @@ test.describe("Profile Kiosk Tests", () => {
     page,
   }) => {
     const randomColor = ProfileData.kiosk.generateRandomColor();
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const bannerText = faker.lorem.words(3);
+    const gridRows = Number(await kioskPage.getGridRowInput().inputValue());
 
     await kioskPage.configureDisplay({
       increaseValue: true,
-      gridBorders: true,
       bottomBanner: true,
-      bannerText: timestamp,
+      bannerText,
       bannerColor: randomColor,
     });
+
+    // Reload so the checks read the saved profile, not the unsaved form.
+    await page.reload();
+    await kioskPage.navigateToKioskTab();
+    await expect(kioskPage.getGridRowInput()).toHaveValue(String(gridRows + 1));
+    await expect(kioskPage.getBottomBannerSwitch()).toHaveAttribute("aria-checked", "true");
+    await expect(kioskPage.getBottomBannerTextInput()).toHaveValue(bannerText);
   });
 });

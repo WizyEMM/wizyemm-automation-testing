@@ -1,83 +1,35 @@
-import { test, expect } from "../../_base/jamfTest";
-import config from "../../../utils/env";
-import { ProfileManagementPage } from "../shared/profilemanagement.page";
+import { test } from "../../../fixtures/profile.fixture";
 import { ProfilePoliciesPage } from "../shared/profilepolicies.page";
-import { ProfileData, generateUniqueProfileName } from "../shared/profiledata";
+import { ProfileData } from "../shared/profiledata";
 
 test.describe.configure({ timeout: 60_000 });
 
 test.describe("Profile Policies Tests", () => {
-  let profileMgmt: ProfileManagementPage;
   let profilePolicies: ProfilePoliciesPage;
-  let profileName: string;
 
+  // The profile fixtures sign in, create the profile and delete it after each test.
   test.beforeEach(async ({ page }) => {
-    // Navigate to dashboard to trigger auth from storageState
-    await page.goto(`${config.baseUrl}/dashboard`);
-    await expect(page).toHaveURL(/dashboard/);
-
-    profileMgmt = new ProfileManagementPage(page);
     profilePolicies = new ProfilePoliciesPage(page);
   });
 
-  test.afterEach(async ({ page }, testInfo) => {
-    try {
-      if (profileName) {
-        await profileMgmt.navigateToProfileManagement();
-        await profileMgmt.deleteAllProfilesWithName(profileName);
-      }
-      console.log(`Cleanup completed for: ${testInfo.title}`);
-    } catch (error) {
-      console.warn(`Cleanup failed for ${testInfo.title}:`, error);
-    }
+  test("modifyFM - Fully Managed profile policies", {tag:[`@regression`]}, async ({ fmProfile }) => {
+    await fmProfile.open();
+    await profilePolicies.searchPolicy("Bluetooth");
+    await profilePolicies.togglePolicySwitch(ProfileData.policies.bluetoothPolicy);
   });
 
-  test("modifyFM - Fully Managed profile policies", {tag:[`@regression`]}, async ({ page }) => {
-    profileName = generateUniqueProfileName("PolicyFM");
+  test("modifyCOPE - COPE profile policies", {tag:[`@regression`]}, async ({ copeProfile }) => {
+    await copeProfile.open();
+    await profilePolicies.searchPolicy("Bluetooth");
+    await profilePolicies.togglePolicySwitch(ProfileData.policies.bluetoothPolicy);
 
-    await profileMgmt.navigateToProfileManagement();
-    await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
-
-    await profilePolicies.modifyPolicy(
-      profileName,
-      "Bluetooth",
-      ProfileData.policies.bluetoothPolicy
-    );
+    await profilePolicies.navigateToPersonalPolicies();
+    await profilePolicies.togglePolicySwitch(ProfileData.policies.cameraDisabled);
   });
 
-  test("modifyCOPE - COPE profile policies", {tag:[`@regression`]}, async ({ page }) => {
-    profileName = generateUniqueProfileName("PolicyCOPE");
-
-    await profileMgmt.navigateToProfileManagement();
-    await profileMgmt.createProfile(
-      profileName,
-      ProfileData.profileTypes.copeProfile
-    );
-
-    await profilePolicies.modifyWorkProfilePolicy(
-      profileName,
-      "Bluetooth",
-      ProfileData.policies.bluetoothPolicy
-    );
-
-    await profilePolicies.modifyPersonalProfilePolicy(
-      ProfileData.policies.cameraDisabled
-    );
-  });
-
-  test("modifyBYOD - BYOD profile policies", {tag:[`@regression`]}, async ({ page }) => {
-    profileName = generateUniqueProfileName("PolicyBYOD");
-
-    await profileMgmt.navigateToProfileManagement();
-    await profileMgmt.createProfile(
-      profileName,
-      "Personally owned with work profile"
-    );
-
-    await profilePolicies.modifyPolicy(
-      profileName,
-      "Bluetooth",
-      ProfileData.policies.bluetoothPolicy
-    );
+  test("modifyBYOD - BYOD profile policies", {tag:[`@regression`]}, async ({ byodProfile }) => {
+    await byodProfile.open();
+    await profilePolicies.searchPolicy("screen capture");
+    await profilePolicies.togglePolicySwitch(ProfileData.policies.screenCaptureDisabled);
   });
 });

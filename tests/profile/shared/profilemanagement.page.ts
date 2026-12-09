@@ -1,9 +1,10 @@
-import { Page, expect, Locator, Response } from "@playwright/test";
+import { Page, expect, Locator, Request, Response } from "@playwright/test";
+import { SideMenu } from "../../../components/sideMenu.component";
 
 export class ProfileManagementPage {
   readonly page: Page;
 
-  private readonly profileManagementLink: Locator;
+  private readonly sideMenu: SideMenu;
   private readonly createButton: Locator;
   private readonly saveButton: Locator;
   private readonly okButton: Locator;
@@ -14,9 +15,6 @@ export class ProfileManagementPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.profileManagementLink = page.getByRole("link", {
-      name: "Profile Management",
-    });
     this.createButton = page.getByRole("button", { name: "plus Create" });
     this.saveButton = page.getByRole("button", { name: "Save" });
     this.okButton = page.getByRole("button", { name: "OK" });
@@ -24,6 +22,7 @@ export class ProfileManagementPage {
     this.renameButton = page.getByRole("button", { name: "Rename" });
     this.duplicateButton = page.getByRole("button", { name: "Duplicate" });
     this.leaveButton = page.getByRole("button", { name: "Leave" });
+    this.sideMenu = new SideMenu(page);
   }
 
   // True for /profiles list only, not /profiles/:id/...
@@ -42,19 +41,26 @@ export class ProfileManagementPage {
       return;
     }
 
-    // First visit from elsewhere: capture list GET + nav in parallel
-    const [listResponse] = await Promise.all([
-      this.page.waitForResponse(
-        (resp) =>
-          resp.url().includes("/api/v1/profiles") &&
-          resp.request().method() === "GET" &&
-          resp.status() === 200
-      ),
-      this.profileManagementLink.click(),
-    ]);
-    // Validate API response
-    expect(listResponse.status()).toBe(200);
-    await this.waitForTable();
+    // First visit from elsewhere. The table shows cached rows before the app's
+    // requests finish, and clicking Create in that gap breaks the New Profile
+    // dialog (OK never sends the create). So wait for the API requests this
+    // navigation actually sent; after "Leave" the app may send none at all.
+    const apiRequests: Promise<unknown>[] = [];
+    const trackApiRequest = (request: Request) => {
+      if (request.method() === "GET" && request.url().includes("/api/")) {
+        apiRequests.push(request.response().catch(() => null));
+      }
+    };
+    this.page.on("request", trackApiRequest);
+    try {
+      // Retries if the side menu re-renders; confirms "Leave" for unsaved changes.
+      await this.sideMenu.open({ link: "Profile Management", path: "/profiles" });
+      await expect(this.createButton).toBeVisible();
+      await this.waitForTable();
+    } finally {
+      this.page.off("request", trackApiRequest);
+    }
+    await Promise.all(apiRequests);
   }
 
   async waitForTable(): Promise<void> {
@@ -207,44 +213,28 @@ export class ProfileManagementPage {
     await this.navigateToProfileManagement();
     
     await this.createButton.click();
-    
-    const nameInput = this.page.getByRole("textbox", { name: /\* Name/i });
-    await nameInput.waitFor({ state: "visible" });
-    await nameInput.click();
-    
+
+    const dialog = this.page.getByRole("dialog", { name: "New Profile" });
+    const nameInput = dialog.getByRole("textbox", { name: /\* Name/i });
     await nameInput.fill(profileName);
-    
-    const profileTypeSelector = this.page.getByLabel("New Profile").getByText(profileType);
-    await profileTypeSelector.click();
-    
-    // Wait for modal to fully render
-    await this.page.waitForTimeout(500);
-    
-    // Get OK button from the dialog context
-    const modal = this.page.locator(".ant-modal-content");
-    await modal.waitFor({ state: "visible" });
-    const okButton = modal.getByRole("button", { name: "OK" });
-    await okButton.waitFor({ state: "visible" });
-    
-    // Capture API response and click button in parallel
-    const apiResponsePromise = this.page.waitForResponse(
+    await expect(nameInput).toHaveValue(profileName);
+    await dialog.getByText(profileType).click();
+
+    // Wait for the create POST whatever its status, so a failed create fails right away
+    // with the real status instead of timing out.
+    const createResponsePromise = this.page.waitForResponse(
       (resp) =>
-        resp.url().includes("/api/v1/profiles") &&
-        (resp.status() === 200 || resp.status() === 201) &&
-        (resp.request().method() === "POST" || resp.request().method() === "PUT")
+        new URL(resp.url()).pathname.endsWith("/api/v1/profiles") &&
+        resp.request().method() === "POST"
     );
-    
-    const [apiResponse] = await Promise.all([
-      apiResponsePromise,
-      okButton.click({ force: true }),
-    ]);
-    
-    // Validate API response
-    expect(apiResponse.status()).toBe(201);
-    
-    // Validate UI success message
-    const successMessage = this.page.getByText("A new profile has been created");
-    await successMessage.waitFor({ state: "visible" });
+    await dialog.getByRole("button", { name: "OK" }).click();
+    const createResponse = await createResponsePromise;
+
+    expect(
+      createResponse.status(),
+      `Create "${profileName}" failed: ${await createResponse.text().catch(() => "")}`
+    ).toBe(201);
+    await expect(this.page.getByText("A new profile has been created")).toBeVisible();
   }
 
   async renameProfile(

@@ -1,8 +1,9 @@
 import { Page, Locator, expect } from "@playwright/test";
+import { SideMenu } from "../../components/sideMenu.component";
 
 export class NotificationsPage {
   readonly page: Page;
-  readonly configureLink: Locator;
+  private readonly sideMenu: SideMenu;
   readonly bellNotificationSwitch: Locator;
   readonly emailNotificationSwitch: Locator;
   readonly emailFrequencySelector: Locator;
@@ -10,19 +11,16 @@ export class NotificationsPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.configureLink = page.getByRole("link", { name: "Configure" });
+    this.sideMenu = new SideMenu(page);
     this.bellNotificationSwitch = page.locator("#byBellNotificationSwitch");
     this.emailNotificationSwitch = page.locator("#byEmailNotificationSwitch");
     this.emailFrequencySelector = page.locator("#emailFrequencySelector");
     this.updateButton = page.getByRole("button", { name: "Update" });
   }
 
-  async navigateToNotifications() {
-    await this.page.getByRole("menuitem", { name: "Notifications" }).click();
-  }
-
+  /** Opens Notifications > Configure. */
   async openConfiguration() {
-    await this.configureLink.click();
+    await this.sideMenu.open({ group: "Notifications", link: "Configure", path: "/notification/configuration" });
   }
 
   async toggleBellNotifications() {

@@ -15,14 +15,7 @@ export const userConfigurationData = {
   },
 
   user: {
-    firstName: "Play",
-    lastName: "Wright",
     password: "Playwright123",
-    email: "alfiekinnies@gmail.com",
-    filterByEmail: "alfiekinnies",
-    firstNameEdit: "Play Edit",
-    lastNameEdit: "Wright Edit",
-    username: "Playwright"
   },
 
   wifi: {

@@ -12,8 +12,6 @@ export const applicationLogsData = {
 };
 
 export const geolocationData = {
-  labelPrefix: "Geolocation-Test-Label",
-  wifiPrefix: "Geolocation-Wifi-Test",
   searchLocation: "Mapua",
 };
 

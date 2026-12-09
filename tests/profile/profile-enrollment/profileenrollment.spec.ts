@@ -1,63 +1,69 @@
-import { test, expect } from "../../_base/jamfTest";
+import { faker } from "@faker-js/faker";
+import { test as profileTest } from "../../../fixtures/profile.fixture";
 import config from "../../../utils/env";
 import { ProfileEnrollmentPage } from "../shared/profileenrollment.page";
-import { ProfileManagementPage } from "../shared/profilemanagement.page";
-import { ProfileData, generateUniqueProfileName } from "../shared/profiledata";
+import { UserConfigurationPage } from "../../configuration/userconfiguration.page";
+import { ProfileData } from "../shared/profiledata";
+
+/** Own time limit for creating and deleting the Wi-Fi network, separate from the test's. */
+const WIFI_FIXTURE_TIMEOUT_MS = 60_000;
+
+/**
+ * A Wi-Fi network for the enrollment settings, deleted after the test even when
+ * it fails. List it before the profile in the test's arguments: fixtures are torn
+ * down in reverse order, so the profile that uses it is deleted first.
+ */
+const test = profileTest.extend<{ wifiNetwork: string }>({
+  wifiNetwork: [
+    async ({ page }, use) => {
+      const wifiPage = new UserConfigurationPage(page);
+      const name = `Auto wifi - ${faker.string.alphanumeric({ length: 5, casing: "lower" })}`;
+
+      await page.goto(`${config.baseUrl}/dashboard`);
+      await wifiPage.waitForSideMenu();
+      await wifiPage.navigateToWifiNetworks();
+      await wifiPage.createWifiNetwork(name);
+
+      await use(name);
+
+      try {
+        await page.keyboard.press("Escape"); // close a dialog a failed test may have left open
+        await page.goto(`${config.baseUrl}/dashboard`);
+        await wifiPage.waitForSideMenu();
+        await wifiPage.navigateToWifiNetworks();
+        await wifiPage.searchWifiByName(name);
+        const row = page.getByRole("row", { name });
+        const found = await row.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+        if (found) {
+          await wifiPage.deleteWifiNetwork(name);
+        }
+      } catch (error) {
+        console.warn(`Could not delete test Wi-Fi network "${name}":`, error);
+      }
+    },
+    { timeout: WIFI_FIXTURE_TIMEOUT_MS },
+  ],
+});
 
 test.describe.configure({ timeout: 60_000 });
 
 test.describe("Profile Enrollment Settings", () => {
   let enrollmentPage: ProfileEnrollmentPage;
-  let profileManagementPage: ProfileManagementPage;
-  let profileName: string;
-  let wifiNetworkName: string;
 
+  // The fixtures sign in, create the Wi-Fi network and profile, and delete both after each test.
   test.beforeEach(async ({ page }) => {
-    // Navigate to dashboard to trigger auth from storageState
-    await page.goto(`${config.baseUrl}/dashboard`);
-    await expect(page).toHaveURL(/dashboard/);
-
     enrollmentPage = new ProfileEnrollmentPage(page);
-    profileManagementPage = new ProfileManagementPage(page);
-
-    profileName = generateUniqueProfileName("Enrollment");
-    wifiNetworkName = `Enrollment-Wifi-${Date.now()}-${Math.random()
-      .toString(36)
-      .substring(2, 7)}`;
-
-    await enrollmentPage.createWiFiNetwork(wifiNetworkName);
-    await profileManagementPage.navigateToProfileManagement();
-  });
-
-  test.afterEach(async ({ page }, testInfo) => {
-    try {
-      if (profileName) {
-        await profileManagementPage.navigateToProfileManagement();
-        await profileManagementPage.deleteAllProfilesWithName(profileName);
-      }
-
-      if (wifiNetworkName) {
-        await enrollmentPage.deleteWiFiNetwork(wifiNetworkName);
-      }
-
-      console.log(`Cleanup completed for: ${testInfo.title}`);
-    } catch (error) {
-      console.warn(`Cleanup failed for ${testInfo.title}:`, error);
-    }
   });
 
   test("configureSettingsAndRegenerateToken - should configure enrollment settings and regenerate token", {tag: [`@smoke`,`@regression`]}, async ({
-    page,
+    wifiNetwork,
+    fmProfile,
   }) => {
-    await profileManagementPage.createProfile(
-      profileName,
-      ProfileData.profiles.type
-    );
-
+    await fmProfile.open();
     await enrollmentPage.configureEnrollmentSettings({
       locale: ProfileData.enrollmentSettings.locales.afrikaans,
       timezone: ProfileData.enrollmentSettings.timezones.africaAbidjan,
-      wifiNetwork: wifiNetworkName,
+      wifiNetwork,
       enableSystemApps: true,
       useMobileData: true,
       wifiHidden: true,
@@ -69,17 +75,14 @@ test.describe("Profile Enrollment Settings", () => {
   });
 
   test("configureDefaultEnrollment - should configure enrollment with default settings", {tag:[`@smoke`, `@regression`]}, async ({
-    page,
+    wifiNetwork,
+    fmProfile,
   }) => {
-    await profileManagementPage.createProfile(
-      profileName,
-      ProfileData.profiles.type
-    );
-
+    await fmProfile.open();
     await enrollmentPage.configureEnrollmentSettings({
       locale: ProfileData.enrollmentSettings.locales.english,
       timezone: ProfileData.enrollmentSettings.timezones.utc,
-      wifiNetwork: wifiNetworkName,
+      wifiNetwork,
     });
 
     await enrollmentPage.verifyEnrollmentTokenVisible();

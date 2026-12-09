@@ -1,21 +1,26 @@
 import { Page, expect } from "@playwright/test";
+import { faker } from "@faker-js/faker";
+import { adminAccountsData } from "./adminaccountsdata";
 
-export function generateAdminTimestamp(date?: Date): string {
-  const now = date ?? new Date();
-  return [
-    String(now.getHours()).padStart(2, "0"),
-    String(now.getMinutes()).padStart(2, "0"),
-    String(now.getSeconds()).padStart(2, "0"),
-  ].join("");
+/** Random first/last name, e.g. { firstName: "Maria", lastName: "Okafor" }. */
+export function buildAdminName(): { firstName: string; lastName: string } {
+  return {
+    firstName: faker.person.firstName(),
+    lastName: faker.person.lastName(),
+  };
 }
 
-export function buildAdminEmail(
-  prefix: string,
-  domain: string,
-  date?: Date
-): string {
-  const timestamp = generateAdminTimestamp(date);
-  return `${prefix}${timestamp}${domain}`;
+/** Unique test email, e.g. automationaccount+k3f9x2m1qa@wizyemmdev.com. */
+export function buildAdminEmail(): string {
+  const { prefix, domain } = adminAccountsData.testEmail;
+  return `${prefix}${faker.string.alphanumeric({ length: 10, casing: "lower" })}${domain}`;
+}
+
+/** A test admin with a random name and unique email, plus the role data passed in. */
+export function buildAdminUser<T extends { password: string; role: string }>(
+  roleData: T
+): T & { firstName: string; lastName: string; email: string } {
+  return { ...roleData, ...buildAdminName(), email: buildAdminEmail() };
 }
 
 export async function waitForAdminTable(page: Page): Promise<void> {
