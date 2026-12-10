@@ -47,51 +47,59 @@ function formatDuration(milliseconds) {
 }
 
 /**
- * Get test statistics by parsing allure-results files (Allure v3 compatible)
+ * Reads allure-results and groups the attempts of each test.
+ * Playwright writes one result file per attempt, so a test that failed and then
+ * passed on retry has two files. Like the Allure report, the last attempt decides
+ * the test's result; earlier failures make it "passed on retry".
+ */
+function collectTestOutcomes() {
+  const outcomes = [];
+  const resultsPath = config.testResults.allureResultsPath;
+  if (!fs.existsSync(resultsPath)) return outcomes;
+
+  const attemptsByTest = new Map();
+  for (const file of fs.readdirSync(resultsPath).filter(f => f.endsWith('-result.json'))) {
+    try {
+      const content = JSON.parse(fs.readFileSync(path.join(resultsPath, file), 'utf8'));
+      const key = content.historyId || content.fullName || content.name || file;
+      if (!attemptsByTest.has(key)) attemptsByTest.set(key, []);
+      attemptsByTest.get(key).push(content);
+    } catch (parseError) {
+      console.warn(`⚠️ Could not parse ${file}: ${parseError.message}`);
+    }
+  }
+
+  for (const attempts of attemptsByTest.values()) {
+    attempts.sort((x, y) => (x.start || 0) - (y.start || 0));
+    const final = attempts[attempts.length - 1];
+    const firstFailure = attempts.find(r => r.status === 'failed' || r.status === 'broken');
+    let outcome;
+    if (final.status === 'passed') outcome = firstFailure ? 'passedOnRetry' : 'passed';
+    else if (final.status === 'skipped') outcome = 'skipped';
+    else outcome = 'failed'; // failed (check failed) or broken (error/timeout) after all retries
+    outcomes.push({ name: final.name || 'Unknown Test', outcome, final, firstFailure, attempts: attempts.length });
+  }
+  console.log(`📂 Found ${outcomes.length} tests (${attemptsByTest.size ? [...attemptsByTest.values()].flat().length : 0} attempt files)`);
+  return outcomes;
+}
+
+/**
+ * Test counts per final result. passed includes tests that passed on retry;
+ * passedOnRetry says how many of them needed a retry.
  */
 async function getTestStatistics() {
-  let stats = {
-    total: 0,
-    passed: 0,
-    failed: 0,
-    broken: 0,
-    skipped: 0
-  };
-
+  const stats = { total: 0, passed: 0, passedOnRetry: 0, failed: 0, skipped: 0 };
   try {
-    if (fs.existsSync(config.testResults.allureResultsPath)) {
-      const allureFiles = fs.readdirSync(config.testResults.allureResultsPath)
-        .filter(file => file.endsWith('-result.json'));
-      
-      console.log(`📂 Found ${allureFiles.length} test result files`);
-      
-      for (const file of allureFiles) {
-        const filePath = path.join(config.testResults.allureResultsPath, file);
-        try {
-          const content = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-          
-          stats.total++;
-          
-          // Parse status field (Allure v3 format: passed, failed, broken, skipped)
-          const status = content.status;
-          if (status === 'passed') {
-            stats.passed++;
-          } else if (status === 'failed') {
-            stats.failed++;
-          } else if (status === 'broken') {
-            stats.broken++;
-          } else if (status === 'skipped') {
-            stats.skipped++;
-          }
-        } catch (parseError) {
-          console.warn(`⚠️ Could not parse ${file}: ${parseError.message}`);
-        }
-      }
+    for (const { outcome } of collectTestOutcomes()) {
+      stats.total++;
+      if (outcome === 'passed') stats.passed++;
+      else if (outcome === 'passedOnRetry') { stats.passed++; stats.passedOnRetry++; }
+      else if (outcome === 'failed') stats.failed++;
+      else if (outcome === 'skipped') stats.skipped++;
     }
   } catch (error) {
     console.warn("⚠️ Could not read test statistics:", error.message);
   }
-
   return stats;
 }
 
@@ -234,12 +242,12 @@ async function sendSlackReport() {
     const testStats = await getTestStatistics();
     const totalTests = testStats.total;
     const passedTests = testStats.passed;
-    const flakyTests = testStats.broken;
+    const flakyTests = testStats.passedOnRetry; // passed, but only after a retry
     const failedTests = testStats.failed;
     const skippedTests = testStats.skipped;
     
     // Debug: Log test counts
-    console.log(`📊 Test Summary: Total=${totalTests}, Passed=${passedTests}, Failed=${failedTests}, Flaky=${flakyTests}, Skipped=${skippedTests}`);
+    console.log(`📊 Test Summary: Total=${totalTests}, Passed=${passedTests} (${flakyTests} on retry), Failed=${failedTests}, Skipped=${skippedTests}`);
     
     // Calculate percentages
     const passedPercent = calculatePercentage(passedTests, totalTests);
@@ -389,37 +397,23 @@ async function getFailedAndFlakyTestDetails() {
   let issueDetails = "";
 
   try {
-    // First, try to get detailed failure info from Allure results
-    if (fs.existsSync(config.testResults.allureResultsPath)) {
-      const allureFiles = fs.readdirSync(config.testResults.allureResultsPath)
-        .filter(file => file.endsWith('-result.json'));
-      
-      const failedTests = [];
-      const flakyTests = [];
-      
-      for (const file of allureFiles) {
-        const filePath = path.join(config.testResults.allureResultsPath, file);
-        const content = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-        
-        if (content.status === 'failed') {
-          const testName = content.name || 'Unknown Test';
-          const errorMessage = content.statusDetails?.message || 'Test failed';
-          const firstLine = errorMessage.split('\n')[0];
-          
-          failedTests.push(`• ${testName}\n  ❌ ${firstLine}`);
-        } else if (content.status === 'broken') {
-          const testName = content.name || 'Unknown Test';
-          const errorMessage = content.statusDetails?.message || 'Test is flaky';
-          const firstLine = errorMessage.split('\n')[0];
-          
-          flakyTests.push(`• ${testName}\n  ⚠️ ${firstLine}`);
-        }
-      }
-      
-      // Combine failed and flaky tests, limit to configured max
-      const allIssues = [...failedTests, ...flakyTests];
-      const uniqueIssues = [...new Set(allIssues)].slice(0, config.testResults.maxFailedTestsToShow);
-      issueDetails = uniqueIssues.join('\n');
+    // First, list issues from the Allure results, one entry per test (not per attempt)
+    const outcomes = collectTestOutcomes();
+    if (outcomes.length > 0) {
+      const firstLine = (result, fallback) =>
+        (result?.statusDetails?.message || fallback).split('\n')[0];
+      const failed = outcomes
+        .filter(o => o.outcome === 'failed')
+        .map(o => `• ${o.name}\n  ❌ ${firstLine(o.final, 'Test failed')}`);
+      const passedOnRetry = outcomes
+        .filter(o => o.outcome === 'passedOnRetry')
+        .map(o => `• ${o.name}\n  🔁 Passed on retry. First attempt: ${firstLine(o.firstFailure, 'failed')}`);
+
+      const max = config.testResults.maxFailedTestsToShow;
+      const sections = [];
+      if (failed.length) sections.push(`*Failed:*\n${failed.slice(0, max).join('\n')}`);
+      if (passedOnRetry.length) sections.push(`*Passed on retry:*\n${passedOnRetry.slice(0, max).join('\n')}`);
+      issueDetails = sections.join('\n\n');
     }
 
     // Fallback: check JSON reporter file
