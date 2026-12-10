@@ -180,6 +180,7 @@ async function sendSlackReport() {
     const ALLURE_REPORT_URL = process.env.ALLURE_REPORT_URL;
     const ALLURE_VERSION = process.env.ALLURE_VERSION || 'Unknown';
     const INSTANCE = process.env.INSTANCE || '';
+    const BE_VERSION = process.env.BE_VERSION || '';
     
     if (!ALLURE_REPORT_URL) {
       console.error('❌ ALLURE_REPORT_URL is required');
@@ -237,6 +238,9 @@ async function sendSlackReport() {
       reportHeader = `[${INSTANCE}] ${reportHeader}`;
     }
     reportHeader += ` | ${ALLURE_VERSION}`;
+    if (BE_VERSION) {
+      reportHeader += ` | BE v${BE_VERSION}`;
+    }
 
     // Get test statistics from Allure v3 results
     const testStats = await getTestStatistics();
