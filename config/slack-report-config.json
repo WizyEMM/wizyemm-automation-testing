@@ -21,7 +21,7 @@
     "statusMessages": {
       "allPassed": "✅ All Tests Passed",
       "hasFailed": "❌ {count} Tests Failed",
-      "hasFlaky": "⚠️ {count} Tests Flaky"
+      "hasFlaky": "✅ All Tests Passed ({count} passed on retry)"
     },
     "statusEmojis": {
       "passed": "✅",
@@ -48,7 +48,7 @@
       "type": "section",
       "text": {
         "type": "mrkdwn",
-        "text": "📊 *Summary*:\n• Passed:  {passed}{passedPercentDisplay}\n• Flaky:   {flaky}{flakyPercentDisplay}\n• Failed:  {failed}{failedPercentDisplay}\n• Skipped: {skipped}{skippedPercentDisplay}"
+        "text": "📊 *Summary*:\n• Passed:  {passed}{passedPercentDisplay}\n   ↳ Passed on retry: {flaky}{flakyPercentDisplay}\n• Failed:  {failed}{failedPercentDisplay}\n• Skipped: {skipped}{skippedPercentDisplay}"
       }
     },
     "performanceBlock": {
