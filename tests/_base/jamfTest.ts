@@ -129,6 +129,13 @@ export const test = base.extend<{ sideMenu: SideMenu }>({
   },
 
   page: async ({ page }, use) => {
+    // globalSetup dismisses the New Release modal, but if it shows during a test
+    // (e.g. a new version deployed mid-run), dismiss it so it doesn't block the test.
+    const newRelease = page.getByRole("dialog", { name: "New Release" });
+    await page.addLocatorHandler(newRelease, async () => {
+      await newRelease.getByRole("button", { name: "Dismiss" }).click();
+    });
+
     if (process.env.TEST_ENV === "jamf") {
       const originalGoto = page.goto.bind(page);
       page.goto = async (url, opts) => {
