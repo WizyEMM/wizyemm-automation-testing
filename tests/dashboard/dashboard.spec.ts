@@ -78,6 +78,25 @@ test.describe("Header Navigation", () => {
     await alertPage.openAlerts();
     await alertPage.openNotifications();
   });
+
+  test("verifyAppVersions - should show valid frontend and backend versions", { tag: [`@smoke`, `@regression`] }, async ({ page }, testInfo) => {
+    const dashboardPage = new DashboardPage(page);
+    const headerNav = new HeaderNavigationPage(page);
+
+    await dashboardPage.initializeDashboard();
+    const frontend = await headerNav.getFrontendVersion();
+    const backend = await headerNav.getBackendVersion();
+    await headerNav.verifyUserMenuShowsVersion(frontend.version);
+
+    await testInfo.attach("app-versions", {
+      body: JSON.stringify({ frontend, backend }, null, 2),
+      contentType: "application/json",
+    });
+    testInfo.annotations.push({
+      type: "versions",
+      description: `FE v${frontend.version}, BE v${backend.version}`,
+    });
+  });
 });
 
 test.describe("Dashboard Customization", () => {

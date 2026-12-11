@@ -40,6 +40,9 @@ outputs:
   version:
     description: 'App version fetched from the public version API'
     value: ${{ steps.version.outputs.version }}
+  be_version:
+    description: 'Backend version fetched from the backend public version API'
+    value: ${{ steps.version.outputs.be_version }}
 
 runs:
   using: 'composite'
@@ -80,6 +83,19 @@ runs:
           echo "✅ Successfully fetched version: $VERSION"
           echo "version=$VERSION" >> $GITHUB_OUTPUT
         fi
+
+        # Backend version: the app page names its backend host in window.APP.backendHostName.
+        BACKEND_HOST=$(curl -s --max-time 10 "https://${NAMESPACE}.${REGION}.${DOMAIN}/" | grep -o '"backendHostName":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+        BE_VERSION=""
+        if [ -n "$BACKEND_HOST" ]; then
+          BE_VERSION=$(curl -s --max-time 10 "${BACKEND_HOST}/api/public/version" | jq -r '.version // ""' 2>/dev/null || echo "")
+        fi
+        if [ -z "$BE_VERSION" ]; then
+          echo "⚠️ Failed to fetch backend version, will proceed without it"
+        else
+          echo "✅ Successfully fetched backend version: $BE_VERSION"
+        fi
+        echo "be_version=$BE_VERSION" >> $GITHUB_OUTPUT
 
     - name: Run login tests
       if: inputs.test_scope == 'Login Tests Only' || inputs.test_scope == 'Login + All Tests'
