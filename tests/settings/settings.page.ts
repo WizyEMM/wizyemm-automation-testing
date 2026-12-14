@@ -71,6 +71,34 @@ export class SettingsPage {
     await this.gdprSettingsTab.click();
   }
 
+  /**
+   * The enterprise type the app uses to lock the GDPR form, read from the same
+   * settings call the app makes. Upgraded enterprises are "MANAGED_GOOGLE_DOMAIN".
+   */
+  async getEnterpriseType(): Promise<string | undefined> {
+    let body: { included?: { type?: string; attributes?: { enterpriseType?: string } }[] } | undefined;
+    // Read the body inside the predicate: once the page moves on, it can no longer be fetched.
+    const settingsLoaded = this.page.waitForResponse(async (resp) => {
+      if (
+        !resp.url().includes("/api/v2/settings") ||
+        !resp.url().includes("federation") ||
+        resp.request().method() !== "GET"
+      ) {
+        return false;
+      }
+      body = await resp.json().catch(() => undefined);
+      return body !== undefined;
+    });
+    await this.page.reload();
+    await settingsLoaded;
+    return body?.included?.find((item) => item.type === "customers")?.attributes?.enterpriseType;
+  }
+
+  async expectGDPRFormEditable() {
+    await expect(this.dpoNameInput, "GDPR form should be editable").toBeEnabled();
+    await expect(this.updateButton).toBeEnabled();
+  }
+
   async fillDPOInformation(name: string, email: string) {
     await this.dpoNameInput.fill(name);
     await this.dpoEmailInput.fill(email);

@@ -138,9 +138,10 @@ test.describe("Profile Management", () => {
       const profileRow = page.locator(`table tbody`, { hasText: profileName });
       await profileRow.waitFor({ state: "visible", timeout: 5000 });
 
-      const profileText = page.getByText(profileName, { exact: true });
-      const count = await profileText.count();
-      expect(count).toBeGreaterThan(0);
+      // expect() retries until the table finishes re-rendering; count() would read it only once
+      await expect(
+        page.locator("table tbody").getByRole("link", { name: profileName, exact: true })
+      ).toBeVisible();
     }
   });
 
