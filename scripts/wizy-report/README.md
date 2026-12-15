@@ -54,7 +54,7 @@ The API key comes from the `WIZY_REPORT_API_KEY` GitHub secret. If the key is ab
     "executionStartTime": "2026-05-04T08:00:00Z", // string, REQUIRED — ISO 8601, actual workflow start time
     "executionEndTime": "2026-05-04T08:45:00Z",   // string, REQUIRED — ISO 8601, approx. test completion time
     "appVersion": "1.2.3",                     // string | null, optional — app version under test
-    "workflowName": "Playwright Tests V2",     // string | null, optional — GitHub Actions workflow name
+    "workflowName": "Playwright Tests V3",     // string | null, optional — GitHub Actions workflow name
     "triggeredBy": "john.doe"                  // string, optional — GitHub username who triggered the run
   },
   "testResults": [
@@ -286,7 +286,7 @@ curl -X POST http://localhost:3000/api/v1/test-ingestion \
       "executionStartTime": "2026-05-04T08:00:00Z",
       "executionEndTime": "2026-05-04T08:45:00Z",
       "appVersion": null,
-      "workflowName": "Playwright Tests V2",
+      "workflowName": "Playwright Tests V3",
       "triggeredBy": "test-user"
     },
     "testResults": [
