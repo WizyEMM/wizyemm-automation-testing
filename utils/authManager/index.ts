@@ -14,6 +14,7 @@ import {
   JAMF_AUTH_ENV,
 } from "./cache";
 import { AuthCacheData, CookieData, TokenData } from "./types";
+import { FirstLoginDialogs, saveFirstLoginRecord } from "../../components/firstLoginDialogs.component";
 import {
   clickJamfIdSubmit,
   waitForJamfAppAfterIdp,
@@ -94,8 +95,19 @@ export async function performLogin(
   await page.click("#btn-login");
   console.log("✓ Clicked login button");
 
-  // Wait for login to complete (redirect to dashboard)
-  await page.waitForURL(/dashboard/);
+  // Wait for login to complete: the dashboard, or on an account's first login the
+  // "Before you start..." terms dialog, which must be accepted before the app opens.
+  const dialogs = new FirstLoginDialogs(page);
+  await Promise.race([
+    page.waitForURL(/dashboard/),
+    dialogs.termsDialog.waitFor({ state: "visible" }),
+  ]);
+  if (await dialogs.termsDialog.isVisible()) {
+    console.log("ℹ Terms dialog shown (first login), accepting...");
+    saveFirstLoginRecord({ terms: await dialogs.acceptTerms() });
+    if (!/dashboard/.test(page.url())) await page.goto(`${config.baseUrl}/dashboard`);
+    await page.waitForURL(/dashboard/);
+  }
   console.log("✓ Login successful - redirected to dashboard");
 
   const cacheData = await buildAuthCacheData(page);

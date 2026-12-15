@@ -21,7 +21,9 @@ test.describe("Profile Configuration Tests", () => {
 
     profileName = generateUniqueProfileName("Config");
     await profileMgmt.navigateToProfileManagement();
+    const profileLoaded = configPage.waitForProfileReload();
     await profileMgmt.createProfile(profileName, ProfileData.profiles.type);
+    await profileLoaded;
   });
 
   test.afterEach(async ({ page }, testInfo) => {

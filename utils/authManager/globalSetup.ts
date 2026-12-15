@@ -19,6 +19,11 @@ import * as fs from "fs";
 import * as path from "path";
 import { captureAdminApiSession, getAdminLanguage, setAdminLanguage, type AdminApiSession } from "../adminLanguage";
 import type { Page, Response } from "@playwright/test";
+import {
+  FirstLoginDialogs,
+  resetFirstLoginRecord,
+  saveFirstLoginRecord,
+} from "../../components/firstLoginDialogs.component";
 
 /** Match npm scripts: `HEADLESS=false` opens a real browser; unset defaults to headless (e.g. CI). */
 function launchHeadless(): boolean {
@@ -85,6 +90,7 @@ async function globalSetup(fullConfig: FullConfig) {
   }
 
   const authEnv = isJamf ? JAMF_AUTH_ENV : undefined;
+  resetFirstLoginRecord();
 
   let didFreshLogin = false;
   try {
@@ -152,6 +158,26 @@ async function globalSetup(fullConfig: FullConfig) {
       // Safety net: a previous run may have died mid-test and left the shared admin
       // account in another language, which breaks every English text locator.
       await resetAdminLanguageToEnglish(page, adminApi, adminLoaded);
+
+      // One-time dialogs: handle them here so no test is blocked, and record what they
+      // showed for the dashboard tests (termsDialog, newReleaseModal) to check.
+      const dialogs = new FirstLoginDialogs(page);
+      // The app shows either the terms dialog or the side menu once it has loaded.
+      await dialogs.termsDialog
+        .or(page.locator("ul.ant-menu-root"))
+        .first()
+        .waitFor({ timeout: 60_000 })
+        .catch(() => {});
+      if (await dialogs.termsDialog.isVisible()) {
+        console.log("ℹ Terms dialog shown, accepting...");
+        saveFirstLoginRecord({ terms: await dialogs.acceptTerms() });
+        await page.goto(`${config.baseUrl}/dashboard`, { waitUntil: "domcontentloaded" });
+      }
+      const newRelease = await dialogs.dismissNewReleaseIfShown();
+      if (newRelease) {
+        console.log("ℹ New Release modal shown, dismissed");
+        saveFirstLoginRecord({ newRelease });
+      }
       
       // Give the app a moment to fully populate localStorage after navigation
       await page.waitForTimeout(2000).catch(() => {});

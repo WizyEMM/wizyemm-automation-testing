@@ -14,14 +14,45 @@ export class ConfigurationPage {
     await this.page.getByRole(role, { name }).click();
   }
 
-  private async waitForUpdateResponse(): Promise<void> {
-    await this.page.waitForResponse(
+  /**
+   * Starts waiting for the profile page to reload its data. It re-reads the
+   * profile and then its QR code after it opens and after each save, and the
+   * form resets to the saved values when that lands. Call before the action
+   * that triggers the reload, then await the result before the next change.
+   * Resolves after 15s if no reload comes, so a missing reload never hangs a test.
+   */
+  waitForProfileReload(): Promise<void> {
+    return this.page
+      .waitForResponse(
+        (resp) =>
+          resp.url().includes("/api/v1/qrcodes/") &&
+          resp.request().method() === "GET",
+        { timeout: 15_000 }
+      )
+      .then(
+        () => undefined,
+        () => undefined
+      );
+  }
+
+  /** Clicks the save button and waits for the profile update it sends. */
+  private async saveAndWaitForUpdate(
+    saveButton: Locator,
+    timeout?: number
+  ): Promise<void> {
+    // Start waiting before the click, or a fast response is missed
+    const updated = this.page.waitForResponse(
       (resp) =>
         resp.url().includes("/api/v1/profiles/") &&
         (resp.status() === 200 || resp.status() === 204) &&
         (resp.request().method() === "PATCH" ||
-          resp.request().method() === "PUT")
+          resp.request().method() === "PUT"),
+      { timeout }
     );
+    const reloaded = this.waitForProfileReload();
+    await saveButton.click();
+    await updated;
+    await reloaded;
   }
   async searchAndSelectProfile(profileName: string): Promise<void> {
     await this.page
@@ -54,14 +85,23 @@ export class ConfigurationPage {
     policyName: string,
     buttonName: string = "Save"
   ): Promise<void> {
-    const switchLocator = this.page
-      .getByRole("listitem")
-      .filter({ hasText: policyName })
-      .getByRole("switch");
+    const switchLocator = this.getSwitchLocator(policyName);
+    const saveButton = this.page.getByRole("button", { name: buttonName });
 
-    await switchLocator.click();
-    await this.clickByRole("button", buttonName);
-    await this.waitForUpdateResponse();
+    await expect(switchLocator).toBeVisible();
+    const target = String(
+      (await switchLocator.getAttribute("aria-checked")) !== "true"
+    );
+
+    // A freshly opened profile can still be loading; when it finishes, the form
+    // resets and drops the change, so Save sends nothing. Set it again and retry.
+    await expect(async () => {
+      if ((await switchLocator.getAttribute("aria-checked")) !== target) {
+        await switchLocator.click();
+      }
+      await expect(switchLocator).toHaveAttribute("aria-checked", target);
+      await this.saveAndWaitForUpdate(saveButton, 10_000);
+    }).toPass({ timeout: 40_000 });
   }
 
   getSwitchLocator(policyName: string): Locator {
@@ -112,22 +152,31 @@ export class ConfigurationPage {
       currentIndex === -1 ? 0 : (currentIndex + 1) % modes.length;
     const nextMode = modes[nextIndex];
 
-    await selectorLocator.click();
-
+    const nextModePattern = new RegExp(
+      `^${escapeRegex(nextMode)}(\\s*\\(deprecated\\))?$`,
+      "i"
+    );
     const dropdown = this.page.locator(".ant-select-dropdown:visible");
-    await dropdown.waitFor({ state: "visible"});
+    const optionLocator = dropdown
+      .locator(".ant-select-item-option")
+      .filter({ hasText: nextModePattern });
+    const saveButton = this.page.getByRole("button", { name: "Save" });
 
-    const optionLocator = dropdown.locator(".ant-select-item-option").filter({
-      hasText: new RegExp(
-        `^${escapeRegex(nextMode)}(\\s*\\(deprecated\\))?$`,
-        "i"
-      ),
-    });
-
-    await optionLocator.first().click();
-
-    await this.clickByRole("button", "Save");
-    await this.waitForUpdateResponse();
+    // The profile reloads its data after opening and after each save; when it
+    // lands, the form resets and drops the choice, so Save sends nothing.
+    // Choose it again and retry.
+    await expect(async () => {
+      const shown = normalizeMode(
+        (await selectorLocator.textContent())?.trim() ?? ""
+      );
+      if (shown !== nextMode) {
+        await selectorLocator.click();
+        await dropdown.waitFor({ state: "visible" });
+        await optionLocator.first().click();
+      }
+      await expect(selectorLocator).toHaveText(nextModePattern);
+      await this.saveAndWaitForUpdate(saveButton, 10_000);
+    }).toPass({ timeout: 40_000 });
 
     return nextMode;
   }
@@ -152,8 +201,9 @@ export class ConfigurationPage {
 
     await switchLocator.click();
     await this.clickByRole("button", "OK");
-    await this.clickByRole("button", "Save");
-    await this.waitForUpdateResponse();
+    await this.saveAndWaitForUpdate(
+      this.page.getByRole("button", { name: "Save" })
+    );
   }
 
   async addFactoryResetProtectionEmail(email: string): Promise<void> {
@@ -165,8 +215,9 @@ export class ConfigurationPage {
       .locator(".ant-select-selection-search-input:not([readonly])")
       .press("Enter");
 
-    await this.page.getByRole("button", { name: "save Save" }).click();
-    await this.waitForUpdateResponse();
+    await this.saveAndWaitForUpdate(
+      this.page.getByRole("button", { name: "save Save" })
+    );
   }
 
   async incrementPasswordInputs(): Promise<void> {

@@ -71,10 +71,12 @@ jobs:
         env:
           SIGNED_URL: ${{ steps.gcs_upload.outputs.signed_url }}
           REPORT_VERSION: ${{ steps.gcs_upload.outputs.report_version }}
+          BE_VERSION: ${{ steps.run.outputs.be_version }}
         run: |
           mkdir -p report-meta
           printf '%s' "$SIGNED_URL" > report-meta/signed_url
           printf '%s' "$REPORT_VERSION" > report-meta/report_version
+          printf '%s' "$BE_VERSION" > report-meta/be_version
 
       - name: Upload report metadata
         if: always()
@@ -206,6 +208,7 @@ jobs:
         run: |
           export ALLURE_REPORT_URL="$(cat report-meta/signed_url 2>/dev/null || true)"
           export ALLURE_VERSION="$(cat report-meta/report_version 2>/dev/null || true)"
+          export BE_VERSION="$(cat report-meta/be_version 2>/dev/null || true)"
           echo "🔍 Reporting for instance: $INSTANCE"
           npm install node-fetch
           node scripts/slack-reporter.js

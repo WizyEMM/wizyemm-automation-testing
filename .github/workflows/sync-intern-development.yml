@@ -1,0 +1,49 @@
+name: Sync development into intern/development
+
+# Opens one PR development -> intern/development whenever development changes.
+# The PR head is development itself, so later pushes update the same PR.
+on:
+  push:
+    branches:
+      - development
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: sync-intern-development
+  cancel-in-progress: false
+
+jobs:
+  open-sync-pr:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      BASE: intern/development
+      HEAD: development
+    steps:
+      - name: Check if intern/development is behind
+        id: compare
+        run: |
+          ahead=$(gh api "repos/$REPO/compare/$BASE...$HEAD" -q .ahead_by)
+          echo "development is $ahead commit(s) ahead of $BASE"
+          echo "ahead=$ahead" >> "$GITHUB_OUTPUT"
+
+      - name: Open or reuse the sync PR
+        if: steps.compare.outputs.ahead != '0'
+        run: |
+          pr=$(gh pr list --repo "$REPO" --base "$BASE" --head "$HEAD" --state open --json number -q '.[0].number')
+          if [ -n "$pr" ]; then
+            echo "Sync PR #$pr already open; it now includes the new commits."
+          else
+            gh pr create --repo "$REPO" --base "$BASE" --head "$HEAD" \
+              --title "Sync development into intern/development" \
+              --body "Automatic sync: brings the latest \`development\` changes into \`intern/development\`. Approve and merge (merge commit) to finish the sync."
+            pr=$(gh pr list --repo "$REPO" --base "$BASE" --head "$HEAD" --state open --json number -q '.[0].number')
+          fi
+          # Merges by itself once approved, if auto-merge is enabled in repo settings
+          gh pr merge "$pr" --repo "$REPO" --auto --merge \
+            || echo "Auto-merge not available; merge the PR manually after approval."
