@@ -17,6 +17,13 @@ import {
 } from "./index";
 import * as fs from "fs";
 import * as path from "path";
+import { captureAdminApiSession, getAdminLanguage, setAdminLanguage, type AdminApiSession } from "../adminLanguage";
+import type { Page, Response } from "@playwright/test";
+import {
+  FirstLoginDialogs,
+  resetFirstLoginRecord,
+  saveFirstLoginRecord,
+} from "../../components/firstLoginDialogs.component";
 
 /** Match npm scripts: `HEADLESS=false` opens a real browser; unset defaults to headless (e.g. CI). */
 function launchHeadless(): boolean {
@@ -31,6 +38,36 @@ const STORAGE_STATE_FILE = isJamf
   ? path.resolve(__dirname, "../../user/.auth/user-jamf.json")
   : path.resolve(__dirname, "../../user/.auth/user.json");
 
+/**
+ * Puts the shared admin account back to English if it isn't already. Waits for the app to
+ * finish loading first: on startup the app writes its own language back to the account,
+ * which would overwrite a PATCH sent too early. Never fails setup; only warns.
+ */
+async function resetAdminLanguageToEnglish(
+  page: Page,
+  adminApi: Promise<AdminApiSession>,
+  adminLoaded: Promise<Response | undefined>
+): Promise<void> {
+  try {
+    const session = await adminApi;
+    await adminLoaded;
+    await page.waitForTimeout(3000).catch(() => {}); // let the app's startup sync finish
+    const before = await getAdminLanguage(page, session);
+    if (before === "en") {
+      console.log(`✓ Admin language is English`);
+      return;
+    }
+    await setAdminLanguage(page, session, "en");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(3000).catch(() => {});
+    const after = await getAdminLanguage(page, session);
+    if (after === "en") console.log(`✓ Admin language reset to English (was "${before}")`);
+    else console.warn(`⚠ Admin language is still "${after}" after reset`);
+  } catch (e) {
+    console.warn(`⚠ Could not reset admin language to English: ${e}`);
+  }
+}
+
 async function globalSetup(fullConfig: FullConfig) {
   console.log("\n🔐 GLOBAL SETUP: Starting authentication...\n");
   console.log(`📌 TEST_ENV: ${process.env.TEST_ENV || "NOT SET (using default instance)"}`);
@@ -42,7 +79,18 @@ async function globalSetup(fullConfig: FullConfig) {
     isJamf ? { locale: "en-US" } : {}
   );
 
+  // team-a hangs on the loading screen without this key set before app load.
+  if (config.lscacheKey && config.lscacheValue) {
+    await context.addInitScript(
+      ([key, value]) => {
+        window.localStorage.setItem(key, value);
+      },
+      [config.lscacheKey, config.lscacheValue]
+    );
+  }
+
   const authEnv = isJamf ? JAMF_AUTH_ENV : undefined;
+  resetFirstLoginRecord();
 
   let didFreshLogin = false;
   try {
@@ -100,8 +148,36 @@ async function globalSetup(fullConfig: FullConfig) {
       console.log(`✓ Navigated to base URL`);
       
       // Then navigate to dashboard to ensure full session establishment
+      const adminApi = captureAdminApiSession(page);
+      const adminLoaded = page
+        .waitForResponse((r) => r.url().includes("/administrators/me") && r.request().method() === "GET")
+        .catch(() => undefined);
       await page.goto(`${config.baseUrl}/dashboard`, { waitUntil: "domcontentloaded" });
       console.log(`✓ Navigated to dashboard`);
+
+      // Safety net: a previous run may have died mid-test and left the shared admin
+      // account in another language, which breaks every English text locator.
+      await resetAdminLanguageToEnglish(page, adminApi, adminLoaded);
+
+      // One-time dialogs: handle them here so no test is blocked, and record what they
+      // showed for the dashboard tests (termsDialog, newReleaseModal) to check.
+      const dialogs = new FirstLoginDialogs(page);
+      // The app shows either the terms dialog or the side menu once it has loaded.
+      await dialogs.termsDialog
+        .or(page.locator("ul.ant-menu-root"))
+        .first()
+        .waitFor({ timeout: 60_000 })
+        .catch(() => {});
+      if (await dialogs.termsDialog.isVisible()) {
+        console.log("ℹ Terms dialog shown, accepting...");
+        saveFirstLoginRecord({ terms: await dialogs.acceptTerms() });
+        await page.goto(`${config.baseUrl}/dashboard`, { waitUntil: "domcontentloaded" });
+      }
+      const newRelease = await dialogs.dismissNewReleaseIfShown();
+      if (newRelease) {
+        console.log("ℹ New Release modal shown, dismissed");
+        saveFirstLoginRecord({ newRelease });
+      }
       
       // Give the app a moment to fully populate localStorage after navigation
       await page.waitForTimeout(2000).catch(() => {});

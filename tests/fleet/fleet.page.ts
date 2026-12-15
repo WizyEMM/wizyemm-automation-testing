@@ -1,13 +1,9 @@
-import { Page, Locator } from "@playwright/test";
+import { Page, Locator, expect } from "@playwright/test";
+import { SideMenu } from "../../components/sideMenu.component";
 
 export class fleetManagementPage {
   readonly page: Page;
-
-  private readonly fleetManagementMenu: Locator;
-  private readonly fleetTrackingMenu: Locator;
-  private readonly applicationLogsLink: Locator;
-  private readonly geolocationLink: Locator;
-  private readonly geofencingLink: Locator;
+  private readonly sideMenu: SideMenu;
 
   private readonly refreshButton: Locator;
   private readonly filterButton: Locator;
@@ -20,14 +16,7 @@ export class fleetManagementPage {
 
   constructor(page: Page) {
     this.page = page;
-
-    this.fleetManagementMenu = page.getByText("Fleet Management");
-    this.fleetTrackingMenu = page.getByText("Fleet Tracking");
-    this.applicationLogsLink = page.getByRole("link", {
-      name: "Application Logs",
-    });
-    this.geolocationLink = page.getByRole("link", { name: "Geolocation" });
-    this.geofencingLink = page.getByRole("link", { name: "Geofencing" });
+    this.sideMenu = new SideMenu(page);
 
     this.refreshButton = page.getByRole("button", { name: "Refresh" });
     this.filterButton = page.getByRole("button", { name: "filter" });
@@ -40,43 +29,23 @@ export class fleetManagementPage {
   }
 
   async navigateToApplicationLogs() {
-    await this.fleetManagementMenu.click();
-    await this.applicationLogsLink.click();
+    await this.sideMenu.open({ group: "Fleet Management", link: "Application Logs", path: "/devices/manage/logs" });
   }
 
   async navigateToGeolocation() {
-    await this.fleetTrackingMenu.click();
-    await this.geolocationLink.click();
+    await this.sideMenu.open({ group: "Fleet Tracking", link: "Geolocation", path: "/devices/track/map" });
   }
 
   async navigateToGeofencing() {
-    await this.fleetTrackingMenu.click();
-    await this.geofencingLink.click();
-  }
-
-  async navigateToConfiguration() {
-    await this.page
-      .getByRole("menuitem", {
-        name: "Configuration",
-      })
-      .click();
+    await this.sideMenu.open({ group: "Fleet Tracking", link: "Geofencing", path: "/devices/track/geofencing" });
   }
 
   async navigateToWifiNetworks() {
-    await this.page
-      .getByRole("link", {
-        name: "Wi-Fi Networks",
-      })
-      .click();
+    await this.sideMenu.open({ group: "Configuration", link: "Wi-Fi Networks", path: "/config/wifi" });
   }
 
   async navigateToAndroidDeviceList() {
-    await this.fleetManagementMenu.click();
-    await this.page
-      .getByRole("link", {
-        name: "Android Device List",
-      })
-      .click();
+    await this.sideMenu.open({ group: "Fleet Management", link: "Android Device List", path: "/devices/manage/list" });
   }
 
   async clickRefresh() {
@@ -208,17 +177,15 @@ export class fleetManagementPage {
   }
 
   async createWiFiNetwork(wifiName: string): Promise<void> {
-    await this.navigateToConfiguration();
     await this.navigateToWifiNetworks();
     await this.createButton.click();
     await this.page.locator("#name").fill(wifiName);
-    await this.okButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/wifi-networks") &&
-        resp.status() === 201 &&
-        resp.request().method() === "POST"
+    const created = this.page.waitForResponse(
+      (resp) => resp.url().includes("/api/v1/wifi-networks") && resp.request().method() === "POST"
     );
+    await this.okButton.click();
+    const response = await created;
+    expect(response.status(), `Create Wi-Fi network "${wifiName}": ${await response.text()}`).toBe(201);
   }
 
   async searchWifiByName(name: string): Promise<void> {
@@ -228,71 +195,78 @@ export class fleetManagementPage {
     await this.page.keyboard.press("Enter");
   }
 
-  async deleteWiFiNetwork(wifiName: string): Promise<void> {
-    await this.navigateToConfiguration();
+  /** Cleanup: deletes the Wi-Fi network with this exact name if it exists. Ticks only that row, never "select all". */
+  async deleteWiFiNetworkIfExists(wifiName: string): Promise<void> {
     await this.navigateToWifiNetworks();
     await this.searchWifiByName(wifiName);
-    await this.refreshButton.click();
-    await this.page.locator('input[type="checkbox"]').first().check();
+    const row = this.page.getByRole("row").filter({ hasText: wifiName });
+    const found = await row.first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    if (!found) return;
+
+    await row.first().getByRole("checkbox").check();
+    const deleted = this.page.waitForResponse(
+      (resp) => resp.url().includes("/api/v1/wifi-networks/") && resp.request().method() === "DELETE"
+    );
     await this.removeButton.click();
     await this.okButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/wifi-networks/") &&
-        resp.status() === 204 &&
-        resp.request().method() === "DELETE"
-    );
+    expect([200, 204]).toContain((await deleted).status());
   }
 
+  /** Creates a red device label linked to a Wi-Fi network. */
   async createLabel(labelName: string, wifiName: string): Promise<void> {
     await this.navigateToAndroidDeviceList();
+    // Opens a menu with Create and Edit/Delete.
     await this.page.getByRole("button", { name: "Manage Labels" }).click();
     await this.createButton.click();
-    await this.page.locator("#name").fill(labelName);
-    await this.page.getByText("Red", { exact: true }).click();
-    await this.page.locator("#wifi-network-selector").click();
-    await this.page.locator("#wifi-network-selector").fill(wifiName);
-    await this.page.getByText(`${wifiName} (${wifiName})`).click();
-    await this.okButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v2/labels") &&
-        resp.status() === 201 &&
-        resp.request().method() === "POST"
+    const dialog = this.page.getByRole("dialog", { name: "New Label" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("textbox", { name: "Name" }).fill(labelName);
+    await dialog.getByText("Red", { exact: true }).click();
+
+    // The unique name filters the list to one option; Enter picks it and closes the
+    // list, which otherwise covers the OK button. Options show as "name (ssid)".
+    const wifiSelector = dialog.getByRole("combobox");
+    await wifiSelector.fill(wifiName);
+    await expect(this.page.getByText(`${wifiName} (${wifiName})`, { exact: true })).toBeVisible();
+    await wifiSelector.press("Enter");
+    await expect(wifiSelector).toHaveAttribute("aria-expanded", "false");
+    await expect(dialog.getByTitle(`${wifiName} (${wifiName})`)).toBeVisible();
+
+    const created = this.page.waitForResponse(
+      (resp) => resp.url().includes("/api/v2/labels") && resp.request().method() === "POST"
     );
+    await dialog.getByRole("button", { name: "OK" }).click();
+    const response = await created;
+    expect(response.status(), `Create label "${labelName}": ${await response.text()}`).toBe(201);
   }
 
-  async deleteLabel(labelName: string): Promise<void> {
+  /** Cleanup: deletes the label with this exact name if it exists. Ticks only that row, never "select all". */
+  async deleteLabelIfExists(labelName: string): Promise<void> {
     await this.navigateToAndroidDeviceList();
     await this.page.getByRole("button", { name: "Manage Labels" }).click();
     await this.page.getByRole("button", { name: "Edit/Delete" }).click();
-    const dialog = this.page.getByLabel("Manage Labels");
-    await dialog.waitFor({ state: "visible" });
-    await this.page.locator("#undefined-labels-search-input").fill(labelName);
+    const dialog = this.page.getByRole("dialog", { name: "Manage Labels" });
+    await expect(dialog).toBeVisible();
+
+    const searched = this.page.waitForResponse(
+      (resp) => resp.url().includes("/api/v2/labels") && resp.request().method() === "GET"
+    );
+    await dialog.getByRole("textbox").first().fill(labelName);
     await this.page.keyboard.press("Enter");
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v2/labels") &&
-        resp.status() === 200 &&
-        resp.request().method() === "GET"
-    );
-    await dialog.getByRole("button", { name: "Refresh" }).click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v2/labels") &&
-        resp.status() === 200 &&
-        resp.request().method() === "GET"
-    );
-    const tableBody = dialog.locator("tbody");
-    await tableBody.locator('input[type="checkbox"]').first().check();
-    await this.removeButton.click();
-    await this.okButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v2/labels/") &&
-        resp.status() === 204 &&
-        resp.request().method() === "DELETE"
-    );
+    await searched;
+
+    const row = dialog.getByRole("row").filter({ hasText: labelName });
+    const found = await row.first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    if (found) {
+      await row.first().getByRole("checkbox").check();
+      const deleted = this.page.waitForResponse(
+        (resp) => resp.url().includes("/api/v2/labels/") && resp.request().method() === "DELETE"
+      );
+      await dialog.getByRole("button", { name: "Remove" }).click();
+      await this.okButton.click();
+      expect([200, 204]).toContain((await deleted).status());
+    }
     await dialog.getByRole("button", { name: "Close" }).last().click();
+    await expect(dialog).toBeHidden();
   }
 }

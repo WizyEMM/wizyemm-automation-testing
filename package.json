@@ -10,6 +10,7 @@
     "test:prod": "cross-env TEST_ENV=production HEADLESS=false npx playwright test --project=chromium",
     "test:dev": "cross-env TEST_ENV=development HEADLESS=false npx playwright test --project=chromium",
     "test:jamf": "cross-env TEST_ENV=jamf HEADLESS=false npx playwright test --project=chromium",
+    "typecheck": "tsc -p .",
     "allure:history": "node scripts/prepare-allure-history.js",
     "allure:report": "npm run allure:history && allure generate allure-results --clean -o allure-report && allure open allure-report"
   },
@@ -25,11 +26,16 @@
   },
   "homepage": "https://bitbucket.org/Wizyio/wizyemm-automation-testing#readme",
   "devDependencies": {
-    "@playwright/test": "^1.57.0",
+    "@faker-js/faker": "^9.9.0",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^24.10.9",
     "allure-commandline": "^2.34.1",
-    "allure-playwright": "^3.4.2",
+    "allure-playwright": "^3.15.0",
     "cross-env": "^7.0.3",
-    "dotenv": "^17.2.0"
+    "dotenv": "^17.2.0",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

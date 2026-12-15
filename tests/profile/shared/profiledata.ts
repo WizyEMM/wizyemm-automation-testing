@@ -1,3 +1,5 @@
+import { faker } from "@faker-js/faker";
+
 export function generateUniqueProfileName(prefix: string): string {
   const timestamp = Date.now();
   const randomSuffix = Math.random().toString(36).substring(2, 7);
@@ -44,8 +46,6 @@ export const ProfileData = {
     camera: "Take pictures and videos",
     offlineMode: "Enabled Offline Mode",
   },
-
-  tracks: ["Closed testing - Wizy", "beta", "alpha", "Production"],
 
   advancedPermissions: [
     "Manage certificatesGrants",
@@ -119,15 +119,11 @@ export const ProfileData = {
         disableAllCustomizations: "Disable all customizations",
       },
 
-      factoryResetProtection: {
-        emailPrefix: "alfiekinnies",
-        emailDomain: "gmail.com",
-      },
-
+      /** "auto.maria.cole.k3f9x@example.com": example.com is reserved and never receives mail. */
       generateFactoryResetEmail(): string {
-        const timestamp = Date.now();
-        const random = Math.random().toString(36).substring(2, 7);
-        return `${this.factoryResetProtection.emailPrefix}+${timestamp}-${random}@${this.factoryResetProtection.emailDomain}`;
+        const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const id = faker.string.alphanumeric({ length: 5, casing: "lower" });
+        return `auto.${slug(faker.person.firstName())}.${slug(faker.person.lastName())}.${id}@example.com`;
       },
 
       passwordSettings: {
@@ -145,8 +141,6 @@ export const ProfileData = {
   },
 
   kiosk: {
-    tracks: ["Production", "Delta", "alpha", "Gamma"],
-
     navigationButtons: ["Enabled", "Disabled", "Home button only"],
 
     powerButton: ["Available", "Blocked"],
@@ -172,6 +166,8 @@ export const ProfileData = {
   policies: {
     bluetoothPolicy: "Set blue",
     cameraDisabled: "Camera disabled",
+    // BYOD (work profile) has no Bluetooth policies.
+    screenCaptureDisabled: "Disable screen capture",
   },
 };
 

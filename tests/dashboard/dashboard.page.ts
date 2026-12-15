@@ -1,4 +1,13 @@
 import { Page, Locator, expect } from "@playwright/test";
+import config from "../../utils/env";
+
+export type AppVersionInfo = {
+  version: string;
+  buildNumber?: string;
+  commitHash?: string;
+};
+
+const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 export class DashboardPage {
   readonly page: Page;
@@ -89,6 +98,35 @@ export class HeaderNavigationPage {
 
   async verifyHelpCenterURL(newPage: Page) {
     await expect(newPage).toHaveURL(/https:\/\/support\.wizyemm\.com\/.*/);
+  }
+
+  async getFrontendVersion(): Promise<AppVersionInfo> {
+    return this.fetchVersion(`${config.baseUrl}/api/v1/public/version`, "Frontend");
+  }
+
+  async getBackendVersion(): Promise<AppVersionInfo> {
+    const backendHost = await this.page.evaluate(
+      () => (window as unknown as { APP?: { backendHostName?: string } }).APP?.backendHostName
+    );
+    expect(backendHost, "window.APP.backendHostName must be set on the page").toBeTruthy();
+    return this.fetchVersion(`${backendHost}/api/public/version`, "Backend");
+  }
+
+  async verifyUserMenuShowsVersion(version: string) {
+    await this.page.getByRole("img", { name: "avatar" }).click();
+    await expect(
+      this.page.getByRole("menu").getByText(version, { exact: true }),
+      `User menu should show frontend version ${version}`
+    ).toBeVisible();
+    await this.page.keyboard.press("Escape");
+  }
+
+  private async fetchVersion(url: string, label: string): Promise<AppVersionInfo> {
+    const response = await this.page.request.get(url);
+    expect(response.status(), `${label} version API should respond 200`).toBe(200);
+    const body = (await response.json()) as AppVersionInfo;
+    expect(body.version, `${label} version should look like x.y.z (optionally -suffix)`).toMatch(SEMVER);
+    return body;
   }
 }
 

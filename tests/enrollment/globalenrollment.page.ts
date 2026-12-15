@@ -1,26 +1,21 @@
 import { Page, Locator, expect } from "@playwright/test";
 import { globalEnrollmentData } from "./globalenrollmentdata";
+import { SideMenu } from "../../components/sideMenu.component";
 
 export class globalEnrollmentPage {
   readonly page: Page;
 
-  readonly globalQRCodeLink: Locator;
+  private readonly sideMenu: SideMenu;
   readonly systemAppsCheckbox: Locator;
   readonly wifiHiddenCheckbox: Locator;
   readonly useMobileDataCheckbox: Locator;
   readonly updateQRButton: Locator;
   readonly okButton: Locator;
   readonly successMessage: Locator;
-  readonly enrollmentLink: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.globalQRCodeLink = page.getByRole("menuitem", {
-      name: globalEnrollmentData.navigation.globalQRCode,
-    });
-    this.enrollmentLink = page.getByRole("menuitem", {
-      name: globalEnrollmentData.navigation.enrollment,
-    });
+    this.sideMenu = new SideMenu(page);
     this.systemAppsCheckbox = page.getByRole("checkbox", {
       name: globalEnrollmentData.checkboxes.systemApps,
     });
@@ -41,20 +36,13 @@ export class globalEnrollmentPage {
     );
   }
 
-  async navigateToEnrollment(): Promise<void> {
-    await this.enrollmentLink.click();
-  }
-
+  /** Opens Enrollment > Global QR Code. */
   async navigateToGlobalQRCode(): Promise<void> {
-    await this.globalQRCodeLink.click();
-  }
-
-  async navigateToConfiguration(): Promise<void> {
-    await this.page
-      .getByRole("menuitem", {
-        name: globalEnrollmentData.navigation.configuration,
-      })
-      .click();
+    await this.sideMenu.open({
+      group: globalEnrollmentData.navigation.enrollment,
+      link: globalEnrollmentData.navigation.globalQRCode,
+      path: "/enroll/qr",
+    });
   }
 
   async toggleCheckbox(checkbox: Locator): Promise<void> {

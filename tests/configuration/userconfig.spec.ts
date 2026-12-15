@@ -1,4 +1,5 @@
-import { test, expect } from "../_base/jamfTest";
+import { faker } from "@faker-js/faker";
+import { test, expect } from "../../fixtures/user.fixture";
 import config from "../../utils/env";
 import { UserConfigurationPage } from "./userconfiguration.page";
 import { userConfigurationData } from "./userconfigurationdata";
@@ -11,11 +12,12 @@ test.beforeEach(async ({ page }) => {
   await expect(page).toHaveURL(/dashboard/);
 });
 
-test("userSort", async ({ page }) => {
+test("userSort - sort users by types", async ({ page }) => {
   const userConfigPage = new UserConfigurationPage(page);
 
-  await userConfigPage.navigateToConfiguration();
+  await userConfigPage.waitForSideMenu();
   await userConfigPage.navigateToUsers();
+  await userConfigPage.restoreDefaultColumns();
   await userConfigPage.sortUserColumns();
 
   await userConfigPage.filterByUserType(
@@ -33,97 +35,56 @@ test("userSort", async ({ page }) => {
     userConfigurationData.userTypes.staging
   );
 
-  await userConfigPage.toggleTableColumnVisibility();
-  await userConfigPage.toggleAnotherTableColumn();
+  await userConfigPage.hideColumn("Action");
+  await userConfigPage.restoreDefaultColumns();
+  await userConfigPage.expectColumnVisible("Action");
 });
 
 test.describe("User CRUD Operations", () => {
   let userConfigPage: UserConfigurationPage;
 
   test.beforeEach(async ({ page }) => {
-    // Navigate to dashboard to trigger auth from storageState
-    await page.goto(`${config.baseUrl}/dashboard`);
-    await expect(page).toHaveURL(/dashboard/);
     userConfigPage = new UserConfigurationPage(page);
-    await userConfigPage.navigateToConfiguration();
+    await userConfigPage.waitForSideMenu();
     await userConfigPage.navigateToUsers();
   });
 
-  test("should create a new user", async ({ page }) => {
-    const { user } = userConfigurationData;
-    const uniqueUsername = `${user.username}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}`;
-    const [localPart, domain] = user.email.split("@");
-    const uniqueEmail = `${localPart}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}@${domain}`;
+  test("createUser - should create a new user", {tag: [`@smoke`, `@regression`]}, async ({ page, newUser }) => {
+    await userConfigPage.createUser(newUser);
 
-    await userConfigPage.createUser({
-      username: uniqueUsername,
-      password: user.password,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: uniqueEmail,
-    });
-
-    await userConfigPage.searchUserByEmail(uniqueEmail);
-    await expect(page.getByText(uniqueUsername)).toBeVisible();
+    await userConfigPage.searchUserByEmail(newUser.email);
+    await expect(page.getByText(newUser.username)).toBeVisible();
   });
 
-  test("should update an existing user", async ({ page }) => {
-    const { user } = userConfigurationData;
-    const uniqueUsername = `${user.username}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}`;
-    const [localPart, domain] = user.email.split("@");
-    const uniqueEmail = `${localPart}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}@${domain}`;
-    await userConfigPage.createUser({
-      username: uniqueUsername,
-      password: user.password,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: uniqueEmail,
-    });
+  test("updateUser - should update an existing user", {tag: [`@smoke`, `@regression`]}, async ({ page, newUser }) => {
+    const firstNameEdit = faker.person.firstName();
+    const lastNameEdit = faker.person.lastName();
 
-    await userConfigPage.searchUserByEmail(uniqueEmail);
-    await userConfigPage.updateUser(
-      uniqueUsername,
-      user.firstNameEdit,
-      user.lastNameEdit
-    );
+    await userConfigPage.createUser(newUser);
+
+    await userConfigPage.searchUserByEmail(newUser.email);
+    await userConfigPage.updateUser(newUser.username, firstNameEdit, lastNameEdit);
+
+    const row = page.getByRole("row", { name: newUser.username });
+    await expect(row).toContainText(firstNameEdit);
+    await expect(row).toContainText(lastNameEdit);
   });
 
-  test("should delete a user", async ({ page }) => {
-    const { user } = userConfigurationData;
-    const uniqueUsername = `${user.username}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}`;
-    const [localPart, domain] = user.email.split("@");
-    const uniqueEmail = `${localPart}.${Math.random()
-      .toString(36)
-      .substring(2, 9)}@${domain}`;
-    await userConfigPage.createUser({
-      username: uniqueUsername,
-      password: user.password,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: uniqueEmail,
-    });
+  test("deleteUser - should delete a user", {tag: [`@smoke`, `@regression`]}, async ({ page, newUser }) => {
+    await userConfigPage.createUser(newUser);
 
-    await userConfigPage.searchUserByEmail(uniqueEmail);
-    await userConfigPage.deleteUser(uniqueUsername);
+    await userConfigPage.searchUserByEmail(newUser.email);
+    await userConfigPage.deleteUser(newUser.username);
     await userConfigPage.refreshTable();
+    await expect(page.getByRole("row", { name: newUser.username })).toHaveCount(0);
   });
 });
 
-test("wifi", async ({ page }) => {
+test("newWifi - create, search, update, and delete new Configuration Wi-Fi Networks wifi", {tag: [`@smoke`, `@regression`]}, async ({ page }) => {
   const userConfigPage = new UserConfigurationPage(page);
   const { wifi, navigation } = userConfigurationData;
 
-  await userConfigPage.navigateToConfiguration();
+  await userConfigPage.waitForSideMenu();
   const wifiName = `${wifi.name}.${Math.random().toString(36).substring(2, 9)}`;
   const newWifiName = `${wifi.name}.${Math.random()
     .toString(36)
@@ -152,11 +113,11 @@ test("wifi", async ({ page }) => {
   await userConfigPage.refreshTable();
 });
 
-test("bundledActions", async ({ page }) => {
+test("bundledActions - create bundled action and add action", {tag: [`@smoke`, `@regression`]}, async ({ page }) => {
   const userConfigPage = new UserConfigurationPage(page);
   const { bundledActions } = userConfigurationData;
 
-  await userConfigPage.navigateToConfiguration();
+  await userConfigPage.waitForSideMenu();
   const bundleName = `${bundledActions.name}.${Math.random()
     .toString(36)
     .substring(2, 9)}`;
@@ -169,12 +130,12 @@ test("bundledActions", async ({ page }) => {
   await userConfigPage.addActionToBundledAction(bundledActions.actionType);
 });
 
-test("advancedSettings", async ({ page }) => {
+test("oemSettings - toggle manufacturer visibility in OEM Integration settings page", {tag: [`@smoke`, `@regression`]}, async ({ page }) => {
   const userConfigPage = new UserConfigurationPage(page);
   const { manufacturers } = userConfigurationData;
 
-  await userConfigPage.navigateToConfiguration();
-  await userConfigPage.navigateToAdvanced();
+  await userConfigPage.waitForSideMenu();
+  await userConfigPage.navigateToOEMIntegration();
 
   for (const manufacturer of manufacturers) {
     await userConfigPage.toggleManufacturerVisibility(manufacturer);

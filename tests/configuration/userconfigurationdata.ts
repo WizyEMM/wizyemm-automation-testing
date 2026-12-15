@@ -4,18 +4,18 @@ export const userConfigurationData = {
     users: "Users",
     wifiNetworks: "Wi-Fi Networks",
     bundledActions: "Bundled Actions",
-    advanced: "Advanced",
+    oemIntegration: "OEM Integration",
+  },
+
+  paths: {
+    users: "/config/users",
+    wifiNetworks: "/config/wifi",
+    bundledActions: "/config/bundledactions",
+    oemIntegration: "/config/oem-integration",
   },
 
   user: {
-    firstName: "Play",
-    lastName: "Wright",
     password: "Playwright123",
-    email: "alfiekinnies@gmail.com",
-    filterByEmail: "alfiekinnies",
-    firstNameEdit: "Play Edit",
-    lastNameEdit: "Wright Edit",
-    username: "Playwright"
   },
 
   wifi: {
@@ -32,9 +32,9 @@ export const userConfigurationData = {
   manufacturers: [
     "Show Datalogic",
     "Show Honeywell",
+    "Show M3 Mobile",
     "Show Samsung",
     "Show Urovo",
-    "Show Zebra",
   ],
 
   userTypes: {

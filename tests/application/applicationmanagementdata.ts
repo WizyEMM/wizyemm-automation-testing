@@ -7,6 +7,13 @@ export const applicationManagementData = {
         systemApplications: 'System Applications',
     },
 
+    paths: {
+        managedApplications: '/apps/managed',
+        publicApplications: '/apps/public',
+        webApplications: '/apps/web',
+        systemApplications: '/apps/system',
+    },
+
     managedApp: {
         name: 'App Playwright',
         rowName: 'App Playwright app.',
