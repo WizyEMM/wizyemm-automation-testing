@@ -123,12 +123,17 @@ export class FirstLoginDialogs {
     const message = (await this.newReleaseDialog.innerText()).replace(/\s+/g, " ").trim();
 
     // Dismiss saves the version to Firestore; reloading before the save finishes cancels it.
+    // Wait for the write that carries releaseVersion: Firestore may first send a handshake
+    // request on the same channel, and reloading after only that one loses the save.
     const saved = this.page
       .waitForResponse(
-        (r) => r.url().includes("Firestore/Write/channel") && r.request().method() === "POST",
+        (r) =>
+          r.url().includes("Firestore/Write/channel") &&
+          r.request().method() === "POST" &&
+          decodeURIComponent(r.request().postData() ?? "").includes("releaseVersion"),
         { timeout: 15_000 }
       )
-      .catch(() => undefined);
+      .catch(() => console.warn("⚠ Did not see the New Release dismiss being saved to Firestore"));
     await this.newReleaseDialog.getByRole("button", { name: "Dismiss" }).click();
     await expect(this.newReleaseDialog).toBeHidden();
     await saved;

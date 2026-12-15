@@ -42,7 +42,14 @@ test.describe("Personal Settings Tests", () => {
     const testData = generateUniqueGDPRData();
     let originalData: any;
 
+    const enterpriseType = await settingsPage.getEnterpriseType();
+    test.skip(
+      enterpriseType === "MANAGED_GOOGLE_DOMAIN",
+      "GDPR settings are read-only on upgraded enterprises (managed Google domain)"
+    );
+
     await settingsPage.navigateToGDPRSettings();
+    await settingsPage.expectGDPRFormEditable();
     originalData = await settingsPage.getGDPRInformation();
 
     await settingsPage.fillAndUpdateGDPR(

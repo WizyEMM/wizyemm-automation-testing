@@ -172,9 +172,12 @@ export class UserConfigurationPage {
     await this.closeColumnsPopup();
   }
 
-  /** Apply keeps the popup open; the control button toggles it closed. */
+  /**
+   * Apply keeps the popup open; the control button toggles it closed. The open popup
+   * can cover that button, so send the click to the button itself instead of its position.
+   */
   private async closeColumnsPopup() {
-    await this.controlButton.click();
+    await this.controlButton.dispatchEvent("click");
     await expect(this.columnsPopup).toBeHidden();
   }
 
