@@ -47,10 +47,12 @@ export class ProfileForm {
     saveButton: Locator = this.page.getByRole("button", { name: "Save" }),
     timeout: number = SAVE_TIMEOUT_MS
   ): Promise<void> {
-    // Start waiting before the click, or a fast response is missed
+    // Start waiting before the click, or a fast response is missed.
+    // The Enrollment tab saves to the profile's QR code, the other tabs to the profile.
     const updated = this.page.waitForResponse(
       (resp) =>
-        resp.url().includes("/api/v1/profiles/") &&
+        (resp.url().includes("/api/v1/profiles/") ||
+          resp.url().includes("/api/v1/qrcodes/")) &&
         (resp.status() === 200 || resp.status() === 204) &&
         (resp.request().method() === "PATCH" ||
           resp.request().method() === "PUT"),
