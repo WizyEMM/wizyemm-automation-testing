@@ -3,11 +3,12 @@ import { faker } from "@faker-js/faker";
 import { test as base, expect } from "../tests/_base/jamfTest";
 import config from "../utils/env";
 import { ProfileManagementPage } from "../tests/profile/shared/profilemanagement.page";
+import { ProfileForm } from "../components/profileForm.component";
 
 /** A profile created for one test and deleted after it, even when the test fails. */
 export type TestProfile = {
   name: string;
-  /** Opens the profile's page (from anywhere in the app). */
+  /** Opens the profile's page (from anywhere in the app) and waits until its form has loaded. */
   open(): Promise<void>;
 };
 
@@ -53,7 +54,10 @@ async function provideProfile(
     open: async () => {
       await profiles.navigateToProfileManagement();
       await profiles.searchProfile(name);
+      // A change made before the profile finishes loading is reset by the form
+      const loaded = new ProfileForm(page).waitForReload();
       await profiles.openProfile(name);
+      await loaded;
     },
   });
 

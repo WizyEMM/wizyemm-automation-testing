@@ -1,4 +1,5 @@
 import { Page, Locator, expect } from "@playwright/test";
+import { ProfileForm } from "../../../components/profileForm.component";
 
 export class PersonalAppsPage {
   readonly page: Page;
@@ -46,15 +47,13 @@ export class PersonalAppsPage {
     const currentIndex = modes.indexOf(currentMode);
     const nextMode = modes[(currentIndex + 1) % modes.length];
 
-    await this.selectPlayStoreMode(nextMode, modes);
-    await this.saveButton.click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/") &&
-        (resp.status() === 200 || resp.status() === 204) &&
-        (resp.request().method() === "PATCH" ||
-          resp.request().method() === "PUT")
-    );
+    // Picked again if the profile reload resets the mode before the save
+    await new ProfileForm(this.page).applyAndSave(async () => {
+      if ((await this.getCurrentPlayStoreMode(modes)) !== nextMode) {
+        await this.selectPlayStoreMode(nextMode, modes);
+      }
+      expect(await this.getCurrentPlayStoreMode(modes)).toBe(nextMode);
+    }, this.saveButton);
 
     return nextMode;
   }

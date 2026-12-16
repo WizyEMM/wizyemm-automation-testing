@@ -1,4 +1,5 @@
 import { Page, expect } from "@playwright/test";
+import { ProfileForm } from "../../../components/profileForm.component";
 import { time } from "console";
 
 export class ProfileEnrollmentPage {
@@ -49,15 +50,9 @@ export class ProfileEnrollmentPage {
     await this.page.getByRole("checkbox", { name: "Wi-Fi Hidden" }).click();
   }
 
+  /** Clicks Save, then waits for the profile update and the profile reload after it. */
   async saveEnrollmentSettings() {
-    await this.page.getByRole("button", { name: "Save" }).click();
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/") &&
-        (resp.status() === 200 || resp.status() === 204) &&
-        (resp.request().method() === "PATCH" ||
-          resp.request().method() === "PUT")
-    );
+    await new ProfileForm(this.page).save();
   }
 
   async verifyEnrollmentTokenVisible() {

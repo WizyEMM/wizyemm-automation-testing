@@ -1,5 +1,6 @@
 import { Page, expect } from "@playwright/test";
 import { UserConfigurationPage } from "../../configuration/userconfiguration.page";
+import { ProfileForm } from "../../../components/profileForm.component";
 
 export class IntegrationPage {
   constructor(private page: Page) {}
@@ -77,18 +78,9 @@ export class IntegrationPage {
     await this.page.getByRole("button", { name: "OK" }).click();
   }
 
+  /** Clicks Save, then waits for the profile update and the profile reload after it. */
   async saveConfiguration() {
-    await this.page.getByRole("button", { name: "Save" }).click();
-  }
-
-  async waitForUpdateSuccess() {
-    await this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/") &&
-        (resp.status() === 200 || resp.status() === 204) &&
-        (resp.request().method() === "PATCH" ||
-          resp.request().method() === "PUT")
-    );
+    await new ProfileForm(this.page).save();
   }
 
   async searchForSetting(searchTerm: string) {
@@ -152,8 +144,9 @@ export class IntegrationPage {
       .click();
   }
 
+  /** Clicks Save, then waits for the profile update and the profile reload after it. */
   async saveDatalogicSetting() {
-    await this.page.getByRole("button", { name: "Save" }).click();
+    await new ProfileForm(this.page).save();
   }
 
   async resetDatalogicBluetooth() {
