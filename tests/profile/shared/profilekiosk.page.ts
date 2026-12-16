@@ -1,12 +1,15 @@
 import { Page, Locator, expect } from "@playwright/test";
+import { ProfileForm } from "../../../components/profileForm.component";
 
 const TRACKS_LOAD_TIMEOUT_MS = 10_000;
 
 export class KioskPage {
   readonly page: Page;
+  private readonly form: ProfileForm;
 
   constructor(page: Page) {
     this.page = page;
+    this.form = new ProfileForm(page);
   }
 
   getKioskTab(): Locator {
@@ -87,17 +90,9 @@ export class KioskPage {
     await this.page.getByRole("button", { name: "OK" }).click();
   }
 
-  /** Clicks Save and waits for the profile update. The wait starts first so a fast response is not missed. */
+  /** Clicks Save, then waits for the profile update and the profile reload after it. */
   async saveChanges(): Promise<void> {
-    const saved = this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/") &&
-        (resp.status() === 200 || resp.status() === 204) &&
-        (resp.request().method() === "PATCH" ||
-          resp.request().method() === "PUT")
-    );
-    await this.getSaveButton().click();
-    await saved;
+    await this.form.save(this.getSaveButton());
   }
 
   async configureDisplay(config: {
@@ -237,18 +232,23 @@ export class KioskPage {
     const nextMode = modes[(currentIndex + 1) % modes.length];
     console.log(`Cycling "${rowText}" from "${currentMode}" to "${nextMode}"`);
 
-    await currentValueElement.click();
+    const shownMode = async () =>
+      ((await currentValueElement.textContent()) ?? "")
+        .replace(/\s*\(deprecated\)$/i, "")
+        .trim();
 
-    const dropdown = this.page.locator(".ant-select-dropdown:visible");
-    await dropdown.waitFor({ state: "visible" });
-
-    const nextOption = dropdown.locator(
-      `.ant-select-item-option[title="${nextMode}"]`
-    );
-    await nextOption.waitFor({ state: "visible" });
-    await nextOption.click();
-
-    await this.saveChanges();
+    // Picked again if the profile reload resets the dropdown before the save
+    await this.form.applyAndSave(async () => {
+      if ((await shownMode()) !== nextMode) {
+        await currentValueElement.click();
+        const dropdown = this.page.locator(".ant-select-dropdown:visible");
+        await dropdown.waitFor({ state: "visible" });
+        await dropdown
+          .locator(`.ant-select-item-option[title="${nextMode}"]`)
+          .click();
+      }
+      await expect.poll(shownMode).toBe(nextMode);
+    }, this.getSaveButton());
 
     return nextMode;
   }

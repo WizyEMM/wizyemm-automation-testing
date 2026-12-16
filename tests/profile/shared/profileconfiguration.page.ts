@@ -1,10 +1,13 @@
 import { Page, Locator, expect } from "@playwright/test";
+import { ProfileForm } from "../../../components/profileForm.component";
 
 export class ConfigurationPage {
   readonly page: Page;
+  private readonly form: ProfileForm;
 
   constructor(page: Page) {
     this.page = page;
+    this.form = new ProfileForm(page);
   }
 
   private async clickByRole(
@@ -14,46 +17,19 @@ export class ConfigurationPage {
     await this.page.getByRole(role, { name }).click();
   }
 
-  /**
-   * Starts waiting for the profile page to reload its data. It re-reads the
-   * profile and then its QR code after it opens and after each save, and the
-   * form resets to the saved values when that lands. Call before the action
-   * that triggers the reload, then await the result before the next change.
-   * Resolves after 15s if no reload comes, so a missing reload never hangs a test.
-   */
+  /** Starts waiting for the profile reload; see ProfileForm.waitForReload. */
   waitForProfileReload(): Promise<void> {
-    return this.page
-      .waitForResponse(
-        (resp) =>
-          resp.url().includes("/api/v1/qrcodes/") &&
-          resp.request().method() === "GET",
-        { timeout: 15_000 }
-      )
-      .then(
-        () => undefined,
-        () => undefined
-      );
+    return this.form.waitForReload();
   }
 
-  /** Clicks the save button and waits for the profile update it sends. */
+  /** Clicks the save button, then waits for the profile update and the reload after it. */
   private async saveAndWaitForUpdate(
     saveButton: Locator,
     timeout?: number
   ): Promise<void> {
-    // Start waiting before the click, or a fast response is missed
-    const updated = this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/v1/profiles/") &&
-        (resp.status() === 200 || resp.status() === 204) &&
-        (resp.request().method() === "PATCH" ||
-          resp.request().method() === "PUT"),
-      { timeout }
-    );
-    const reloaded = this.waitForProfileReload();
-    await saveButton.click();
-    await updated;
-    await reloaded;
+    await this.form.save(saveButton, timeout);
   }
+
   async searchAndSelectProfile(profileName: string): Promise<void> {
     await this.page
       .locator('input[placeholder*="Filter by"][placeholder*="name"]')
