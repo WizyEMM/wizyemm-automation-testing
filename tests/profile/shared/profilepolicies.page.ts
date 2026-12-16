@@ -1,4 +1,5 @@
 import { Page, expect } from "@playwright/test";
+import { ProfileForm } from "../../../components/profileForm.component";
 
 export class ProfilePoliciesPage {
   constructor(private page: Page) {}
@@ -21,19 +22,15 @@ export class ProfilePoliciesPage {
       switchLocator,
       `Policy "${policyName}" not found in this profile's policies`
     ).toBeVisible();
-    const wasOn = (await switchLocator.getAttribute("aria-checked")) === "true";
-    await switchLocator.click();
-    await expect(switchLocator).toHaveAttribute("aria-checked", String(!wasOn));
+    const target = String((await switchLocator.getAttribute("aria-checked")) !== "true");
 
-    const saved = this.page.waitForResponse(
-      (resp) =>
-        resp.url().includes("/api/") &&
-        (resp.status() === 200 || resp.status() === 204) &&
-        (resp.request().method() === "PATCH" ||
-          resp.request().method() === "PUT")
-    );
-    await this.page.getByRole("button", { name: "Save" }).click();
-    await saved;
+    // Flipped again if the profile reload resets the switch before the save
+    await new ProfileForm(this.page).applyAndSave(async () => {
+      if ((await switchLocator.getAttribute("aria-checked")) !== target) {
+        await switchLocator.click();
+      }
+      await expect(switchLocator).toHaveAttribute("aria-checked", target);
+    });
   }
 
   async navigateToPersonalPolicies() {

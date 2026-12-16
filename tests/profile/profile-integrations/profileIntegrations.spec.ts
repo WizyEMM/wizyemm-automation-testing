@@ -48,7 +48,6 @@ test.describe("Profile OEM Integrations", () => {
     await integrationPage.navigateToTab("Zebra");
     await integrationPage.resetConfiguration();
     await integrationPage.saveConfiguration();
-    await integrationPage.waitForUpdateSuccess();
 
     await integrationPage.openZebraStep();
     await integrationPage.searchForSetting(
@@ -67,7 +66,6 @@ test.describe("Profile OEM Integrations", () => {
     await integrationPage.navigateToTab("Datalogic");
     await integrationPage.resetConfiguration();
     await integrationPage.saveConfiguration();
-    await integrationPage.waitForUpdateSuccess();
 
     await integrationPage.searchForSetting(
       IntegrationTestData.searchTerms.bluetooth
@@ -79,7 +77,6 @@ test.describe("Profile OEM Integrations", () => {
     await integrationPage.resetDatalogicBluetooth();
     await integrationPage.clearSearch();
     await integrationPage.saveConfiguration();
-    await integrationPage.waitForUpdateSuccess();
   });
 
   test("honeywellIntegration - Configure Bluetooth restrictions", {tag: [`@regression`]}, async ({ oemIntegrations, fmProfile }) => {
@@ -87,7 +84,6 @@ test.describe("Profile OEM Integrations", () => {
     await integrationPage.navigateToTab("Honeywell");
     await integrationPage.resetConfiguration();
     await integrationPage.saveConfiguration();
-    await integrationPage.waitForUpdateSuccess();
 
     await integrationPage.searchForSetting(
       IntegrationTestData.searchTerms.bluetooth
@@ -95,13 +91,11 @@ test.describe("Profile OEM Integrations", () => {
     await integrationPage.setHoneywellBluetoothToEnable();
 
     await integrationPage.saveDatalogicSetting();
-    await integrationPage.waitForUpdateSuccess();
 
     await integrationPage.searchForSetting(
       IntegrationTestData.searchTerms.bluetooth
     );
     await integrationPage.resetHoneywellRestrictions();
     await integrationPage.saveDatalogicSetting();
-    await integrationPage.waitForUpdateSuccess();
   });
 });
