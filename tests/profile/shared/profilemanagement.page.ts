@@ -54,7 +54,10 @@ export class ProfileManagementPage {
     this.page.on("request", trackApiRequest);
     try {
       // Retries if the side menu re-renders; confirms "Leave" for unsaved changes.
-      await this.sideMenu.open({ link: "Profile Management", path: "/profiles" });
+      await this.sideMenu.open({
+        link: "Profile Management",
+        path: "/profiles",
+      });
       await expect(this.createButton).toBeVisible();
       await this.waitForTable();
     } finally {
@@ -85,7 +88,7 @@ export class ProfileManagementPage {
         (resp) =>
           resp.url().includes("/api/v1/profiles") &&
           resp.request().method() === "GET" &&
-          resp.status() === 200
+          resp.status() === 200,
       ),
       this.page.getByRole("button", { name: "Refresh" }).click(),
     ]);
@@ -94,7 +97,9 @@ export class ProfileManagementPage {
     await this.waitForTable();
 
     // Wait for the profile name to appear in the table body, but don't fail if it doesn't
-    const profileRow = this.page.locator(`table tbody`, { hasText: profileName });
+    const profileRow = this.page.locator(`table tbody`, {
+      hasText: profileName,
+    });
     try {
       await profileRow.waitFor({ state: "visible", timeout: 3000 });
     } catch (error) {
@@ -125,7 +130,7 @@ export class ProfileManagementPage {
   async selectFilterOptions(
     filterName: string,
     options: string[],
-    clearFirst: boolean = true
+    clearFirst: boolean = true,
   ): Promise<void> {
     const filterButton = this.page
       .locator("th")
@@ -150,7 +155,7 @@ export class ProfileManagementPage {
         (resp) =>
           resp.url().includes("/api/v1/profiles") &&
           resp.request().method() === "GET" &&
-          resp.status() === 200
+          resp.status() === 200,
       ),
       this.page.getByRole("button", { name: "OK" }).click(),
     ]);
@@ -167,7 +172,7 @@ export class ProfileManagementPage {
 
   async selectProfileByIndex(
     profileName: string,
-    index: number = 0
+    index: number = 0,
   ): Promise<void> {
     const rows = this.page.getByRole("row", {
       name: new RegExp(profileName, "i"),
@@ -179,11 +184,10 @@ export class ProfileManagementPage {
     }
     if (index >= count) {
       throw new Error(
-        `Index ${index} out of bounds. Found ${count} profile(s)`
+        `Index ${index} out of bounds. Found ${count} profile(s)`,
       );
     }
 
-    
     const targetRow = rows.nth(index);
     const profileCheckbox = targetRow.locator('input[type="checkbox"]');
     await profileCheckbox.waitFor({ state: "visible" });
@@ -211,7 +215,7 @@ export class ProfileManagementPage {
 
   async createProfile(profileName: string, profileType: string): Promise<void> {
     await this.navigateToProfileManagement();
-    
+
     await this.createButton.click();
 
     const dialog = this.page.getByRole("dialog", { name: "New Profile" });
@@ -225,21 +229,23 @@ export class ProfileManagementPage {
     const createResponsePromise = this.page.waitForResponse(
       (resp) =>
         new URL(resp.url()).pathname.endsWith("/api/v1/profiles") &&
-        resp.request().method() === "POST"
+        resp.request().method() === "POST",
     );
     await dialog.getByRole("button", { name: "OK" }).click();
     const createResponse = await createResponsePromise;
 
     expect(
       createResponse.status(),
-      `Create "${profileName}" failed: ${await createResponse.text().catch(() => "")}`
+      `Create "${profileName}" failed: ${await createResponse.text().catch(() => "")}`,
     ).toBe(201);
-    await expect(this.page.getByText("A new profile has been created")).toBeVisible();
+    await expect(
+      this.page.getByText("A new profile has been created"),
+    ).toBeVisible();
   }
 
   async renameProfile(
     originalProfileName: string,
-    newName: string
+    newName: string,
   ): Promise<void> {
     await this.navigateToProfileManagement();
     await this.searchProfile(originalProfileName);
@@ -256,7 +262,7 @@ export class ProfileManagementPage {
         resp.url().includes("/api/v1/profiles") &&
         resp.status() === 200 &&
         (resp.request().method() === "PATCH" ||
-          resp.request().method() === "PUT")
+          resp.request().method() === "PUT"),
     );
 
     const [renameResponse] = await Promise.all([
@@ -281,7 +287,7 @@ export class ProfileManagementPage {
         (resp) =>
           resp.url().includes("/api/v1/profiles") &&
           resp.request().method() === "GET" &&
-          resp.status() === 200
+          resp.status() === 200,
       ),
       this.page.getByRole("button", { name: "Refresh" }).click(),
     ]);
@@ -298,34 +304,36 @@ export class ProfileManagementPage {
     await this.duplicateButton.waitFor({ state: "visible" });
     await this.page.waitForTimeout(500); // Small delay to ensure button is fully ready
     await this.duplicateButton.click({ force: true });
-    
+
     // Wait for OK button in duplicate dialog
     await this.okButton.waitFor({ state: "visible", timeout: 5000 });
     await this.page.waitForTimeout(800); // Wait for dialog to fully render
-    
+
     // Make sure button is enabled before clicking
     await this.okButton.isEnabled().then(async (enabled) => {
       if (!enabled) {
         await this.page.waitForTimeout(500);
       }
     });
-    
+
     // Capture API response and click button in parallel
     const apiResponsePromise = this.page.waitForResponse(
       (resp) =>
         resp.url().includes("/api/v1/profiles") &&
         resp.status() === 201 &&
-        resp.request().method() === "POST"
+        resp.request().method() === "POST",
     );
-    
+
     const [apiResponse] = await Promise.all([
       apiResponsePromise,
       this.okButton.click({ force: true }),
     ]);
-    
+
     // Validate API response
     expect(apiResponse.status()).toBe(201);
-    console.log(`✓ Duplicate successful - API response: ${apiResponse.status()}`);
+    console.log(
+      `✓ Duplicate successful - API response: ${apiResponse.status()}`,
+    );
 
     // Extract the duplicated profile name from the API response
     let duplicatedName = `${originalProfileName} - duplicate`;
@@ -344,25 +352,27 @@ export class ProfileManagementPage {
 
   async deleteProfile(profileName: string): Promise<boolean> {
     await this.navigateToProfileManagement();
-    
+
     // Use searchProfile to ensure proper waiting for profile to appear
     await this.searchProfile(profileName);
-    
+
     // Step 2: Check the checkbox in the row
-    const profileRow = this.page.getByRole("row", { name: new RegExp(profileName, "i") }).first();
+    const profileRow = this.page
+      .getByRole("row", { name: new RegExp(profileName, "i") })
+      .first();
     const checkbox = profileRow.getByLabel("", { exact: true });
     await checkbox.waitFor({ state: "visible" });
     await checkbox.check();
     await expect(checkbox).toBeChecked();
-    
+
     // Step 3: Click Remove button
     await this.removeButton.click();
-    
+
     const deleteResponsePromise = this.page.waitForResponse(
       (resp) =>
         resp.url().includes("/api/v1/profiles/") &&
         resp.request().method() === "DELETE",
-      { timeout: 5_000 }
+      { timeout: 5_000 },
     );
 
     await this.okButton.click();
@@ -376,8 +386,12 @@ export class ProfileManagementPage {
 
     await this.page.locator("body").click();
 
-    const successMessage = this.page.locator("div").filter({ hasText: "Action Summary Success: 1" });
-    const inUseMessage = this.page.locator("div").filter({ hasText: "Profile is used" });
+    const successMessage = this.page
+      .locator("div")
+      .filter({ hasText: "Action Summary Success: 1" });
+    const inUseMessage = this.page
+      .locator("div")
+      .filter({ hasText: "Profile is used" });
 
     try {
       await Promise.race([
@@ -385,11 +399,14 @@ export class ProfileManagementPage {
         inUseMessage.waitFor({ state: "visible" }),
       ]);
 
-      const isSuccess = await successMessage.nth(3).isVisible().catch(() => false);
+      const isSuccess = await successMessage
+        .nth(3)
+        .isVisible()
+        .catch(() => false);
       if (isSuccess) {
         expect(
           deleteResponse,
-          "DELETE must complete when the UI reports a successful removal"
+          "DELETE must complete when the UI reports a successful removal",
         ).not.toBeNull();
         expect([200, 204]).toContain(deleteResponse!.status());
         await successMessage.nth(3).click();
@@ -400,7 +417,7 @@ export class ProfileManagementPage {
       if (isInUse) {
         expect(
           deleteResponse,
-          "DELETE must return when the UI reports profile in use"
+          "DELETE must return when the UI reports profile in use",
         ).not.toBeNull();
         expect(deleteResponse!.status()).toBeGreaterThanOrEqual(400);
         return false;
@@ -420,7 +437,7 @@ export class ProfileManagementPage {
     while (attempts < maxAttempts) {
       await this.navigateToProfileManagement();
       const count = await this.countProfilesWithName(profileName);
-      
+
       if (count === 0) {
         break;
       }
@@ -446,14 +463,14 @@ export class ProfileManagementPage {
         (resp) =>
           resp.url().includes("/api/v1/profiles/") &&
           resp.request().method() === "GET" &&
-          resp.status() === 200
+          resp.status() === 200,
       ),
       row.locator("a").first().click(),
     ]);
     // Validate API response
     expect(detailResponse.status()).toBe(200);
     await expect(this.page).toHaveURL(
-      /\/profiles\/[a-zA-Z0-9-]+\/(policies|personal-policies)/
+      /\/profiles\/[a-zA-Z0-9-]+\/(policies|personal-policies)/,
     );
   }
 
@@ -468,14 +485,14 @@ export class ProfileManagementPage {
         (resp) =>
           resp.url().includes("/api/v1/profiles/") &&
           resp.request().method() === "GET" &&
-          resp.status() === 200
+          resp.status() === 200,
       ),
       firstProfileLink.click(),
     ]);
     // Validate API response
     expect(detailResponse.status()).toBe(200);
     await expect(this.page).toHaveURL(
-      /\/profiles\/[a-zA-Z0-9-]+\/(policies|personal-policies)/
+      /\/profiles\/[a-zA-Z0-9-]+\/(policies|personal-policies)/,
     );
   }
 
@@ -504,7 +521,7 @@ export class ProfileManagementPage {
 
     if (count > 0) {
       console.log(
-        `Found ${count} existing profile(s) with name: ${profileName}. Cleaning up...`
+        `Found ${count} existing profile(s) with name: ${profileName}. Cleaning up...`,
       );
       await this.deleteAllProfilesWithName(profileName);
       await this.navigateToProfileManagement();
