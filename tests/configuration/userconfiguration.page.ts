@@ -356,26 +356,30 @@ export class UserConfigurationPage {
     await this.createPlusButton.click();
     await this.page.getByRole("textbox", { name: "* Name" }).click();
     await this.page.getByRole("textbox", { name: "* Name" }).fill(name);
-    await this.okButton.click();
-    await this.page.waitForResponse(
+    // Start waiting before the click: the server can answer before a wait
+    // started after the click begins listening
+    const created = this.page.waitForResponse(
       (resp) =>
         resp.url().includes("/api/v1/device-actions") &&
         resp.status() === 201 &&
         resp.request().method() === "POST"
     );
+    await this.okButton.click();
+    await created;
   }
 
   async addActionToBundledAction(actionType: string) {
     await this.addActionButton.click();
     await this.page.locator(".ant-select-selector").first().click();
     await this.page.getByText(actionType).click();
-    await this.saveButton.click();
-    await this.page.waitForResponse(
+    const saved = this.page.waitForResponse(
       (resp) =>
         resp.url().includes("/api/v1/device-actions/") &&
         resp.status() === 200 &&
         resp.request().method() === "PATCH"
     );
+    await this.saveButton.click();
+    await saved;
   }
 
   async toggleManufacturerVisibility(manufacturer: string) {
