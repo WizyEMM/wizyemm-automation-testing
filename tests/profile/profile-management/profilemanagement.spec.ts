@@ -8,6 +8,7 @@ import {
 import config from "../../../utils/env";
 import { ProfileManagementPage } from "../shared/profilemanagement.page";
 import { AutomationProfiles } from "../shared/profiledata";
+import { DefaultProfilePage } from "../shared/defaultprofile.page";
 
 /** Own time limit for deleting, so a test that times out still deletes what it made. */
 const CLEANUP_FIXTURE_TIMEOUT_MS = 90_000;
@@ -53,12 +54,15 @@ test.describe("Profile Management", () => {
   const createAndCheckProfile = async (
     name: string,
     mode: string,
-    deleteAfterTest: (name: string) => void
+    deleteAfterTest: (name: string) => void,
   ): Promise<void> => {
     deleteAfterTest(name);
     await profileMgmt.createProfile(name, mode);
     await profileMgmt.navigateToProfileManagement();
-    expect(await profileMgmt.profileExists(name), `"${name}" should be in the table`).toBe(true);
+    expect(
+      await profileMgmt.profileExists(name),
+      `"${name}" should be in the table`,
+    ).toBe(true);
   };
 
   test("filterAndSearch - Test sorting and filtering", async ({ page }) => {
@@ -77,25 +81,25 @@ test.describe("Profile Management", () => {
         "Company-owned with work profile",
         "Personally owned with work profile",
       ],
-      true
+      true,
     );
 
     await profilePage.selectFilterOptions(
       "Geolocation",
       ["Enabled", "Disabled"],
-      true
+      true,
     );
 
     await profilePage.selectFilterOptions(
       "Play Store Mode",
       ["Restricted", "Open"],
-      true
+      true,
     );
 
     await profilePage.selectFilterOptions(
       "Kiosk",
       ["Enabled", "Disabled"],
-      true
+      true,
     );
   });
 
@@ -116,7 +120,7 @@ test.describe("Profile Management", () => {
         (resp) =>
           resp.url().includes("/api/v1/profiles") &&
           resp.request().method() === "GET" &&
-          resp.status() === 200
+          resp.status() === 200,
       );
 
       // Fill search box
@@ -140,53 +144,202 @@ test.describe("Profile Management", () => {
 
       // expect() retries until the table finishes re-rendering; count() would read it only once
       await expect(
-        page.locator("table tbody").getByRole("link", { name: profileName, exact: true })
+        page
+          .locator("table tbody")
+          .getByRole("link", { name: profileName, exact: true }),
       ).toBeVisible();
     }
   });
 
-  test("createFM - Fully Managed Profile", async ({ deleteAfterTest }, testInfo) => {
-    await createAndCheckProfile(buildTestProfileName(testInfo), PROFILE_TYPES.fm, deleteAfterTest);
+  test.describe("Profile Management - Manage Default Profiles", () => {
+    let defaultProfile: DefaultProfilePage;
+    let initialCod: string;
+    let initialByod: string | undefined;
+    let codProfilesAPI: string[];
+    let byodProfilesAPI: string[] | undefined;
+
+    test("verifyDefaultProfileModal - verify Default Profiles dropdowns and save state", async ({
+      page,
+    }) => {
+      defaultProfile = new DefaultProfilePage(page);
+      await profileMgmt.navigateToProfileManagement();
+
+      ({ codProfilesAPI, byodProfilesAPI } =
+        await defaultProfile.getProfilesAPI());
+      ({ initialCod, initialByod } = await defaultProfile.getInitialProfiles());
+
+      // verify default profile modal elements and save button state
+      await defaultProfile.verifyDefaultProfile(
+        initialCod,
+        codProfilesAPI,
+        initialByod,
+        byodProfilesAPI,
+      );
+    });
+
+    test.describe("Manage Default Profiles - Select / Update / Remove / Banner Check", () => {
+      test.beforeEach(async ({ page }) => {
+        defaultProfile = new DefaultProfilePage(page);
+        await profileMgmt.navigateToProfileManagement();
+        ({ codProfilesAPI, byodProfilesAPI } =
+          await defaultProfile.getProfilesAPI());
+        ({ initialCod, initialByod } =
+          await defaultProfile.getInitialProfiles());
+      });
+
+      // restores initial profile values
+      test.afterEach(async ({ page }) => {
+        await defaultProfile.restoreInitialProfile(
+          defaultProfile.defProfileCodDropdown,
+          defaultProfile.defProfileByodDropdown,
+          initialCod,
+          codProfilesAPI[0],
+          initialByod,
+          byodProfilesAPI?.[0],
+        );
+      });
+
+      test("selectDefaultProfile - select Default Profiles (COD & BYOD)", async ({
+        page,
+      }) => {
+        const clickSave = true;
+
+        // looks for a different profile to select
+        const { newCod, newByod } = await defaultProfile.selectDifferentProfile(
+          initialCod,
+          codProfilesAPI,
+          initialByod,
+          byodProfilesAPI,
+        );
+
+        // remove profile first if selected
+        await defaultProfile.removeDefaultProfiles(initialCod, initialByod);
+        await defaultProfile.selectDefaultProfile(clickSave, newCod, newByod);
+      });
+
+      test("updateDefaultProfile - update Default Profiles (COD & BYOD) ", async ({
+        page,
+      }) => {
+        const { newCod, newByod } = await defaultProfile.selectDifferentProfile(
+          initialCod,
+          codProfilesAPI,
+          initialByod,
+          byodProfilesAPI,
+        );
+        await defaultProfile.selectDefaultProfile(true, newCod, newByod);
+      });
+
+      test("removeDefaultProfile - remove Default Profiles (COD & BYOD) ", async ({
+        page,
+      }) => {
+        if (
+          initialCod === "Select profile" &&
+          initialByod === "Select profile"
+        ) {
+          await defaultProfile.selectDefaultProfile(
+            false,
+            codProfilesAPI[0],
+            byodProfilesAPI?.[0],
+          );
+          await defaultProfile.clickSaveDefaultProfile();
+          await defaultProfile.removeDefaultProfiles(
+            codProfilesAPI[0],
+            byodProfilesAPI?.[0],
+          );
+        } else {
+          await defaultProfile.removeDefaultProfiles(initialCod, initialByod);
+        }
+      });
+
+      test("verifyDefaultProfileBanner - verify Default Profile banner behavior", async ({
+        page,
+      }) => {
+        // remove profile first if selected
+        await defaultProfile.removeDefaultProfiles(initialCod, initialByod);
+        await defaultProfile.verifyBanner(
+          codProfilesAPI[0],
+          byodProfilesAPI?.[0],
+        );
+      });
+    });
   });
 
-  test("createCOPE - Company-Owned Profile", async ({ deleteAfterTest }, testInfo) => {
-    await createAndCheckProfile(buildTestProfileName(testInfo), PROFILE_TYPES.cope, deleteAfterTest);
+  test("createFM - Fully Managed Profile", async ({
+    deleteAfterTest,
+  }, testInfo) => {
+    await createAndCheckProfile(
+      buildTestProfileName(testInfo),
+      PROFILE_TYPES.fm,
+      deleteAfterTest,
+    );
   });
 
-  test("createBYOD - Personally-Owned Profile", async ({ deleteAfterTest }, testInfo) => {
-    await createAndCheckProfile(buildTestProfileName(testInfo), PROFILE_TYPES.byod, deleteAfterTest);
+  test("createCOPE - Company-Owned Profile", async ({
+    deleteAfterTest,
+  }, testInfo) => {
+    await createAndCheckProfile(
+      buildTestProfileName(testInfo),
+      PROFILE_TYPES.cope,
+      deleteAfterTest,
+    );
   });
 
-  test("renameProfile - Rename FM profile", async ({ fmProfile, deleteAfterTest }) => {
+  test("createBYOD - Personally-Owned Profile", async ({
+    deleteAfterTest,
+  }, testInfo) => {
+    await createAndCheckProfile(
+      buildTestProfileName(testInfo),
+      PROFILE_TYPES.byod,
+      deleteAfterTest,
+    );
+  });
+
+  test("renameProfile - Rename FM profile", async ({
+    fmProfile,
+    deleteAfterTest,
+  }) => {
     const renamedName = `Auto renamed - ${faker.string.alphanumeric({ length: 5, casing: "lower" })}`;
     deleteAfterTest(renamedName); // fmProfile deletes the original name
 
     await profileMgmt.renameProfile(fmProfile.name, renamedName);
 
-    expect(await profileMgmt.profileExists(renamedName), `"${renamedName}" should be in the table`).toBe(true);
+    expect(
+      await profileMgmt.profileExists(renamedName),
+      `"${renamedName}" should be in the table`,
+    ).toBe(true);
     await profileMgmt.openProfileDetailsFromTable(renamedName);
     await profileMgmt.verifyLastUpdateFields();
   });
 
-  test("duplicateProfile - Duplicate COPE profile", async ({ copeProfile, deleteAfterTest }) => {
+  test("duplicateProfile - Duplicate COPE profile", async ({
+    copeProfile,
+    deleteAfterTest,
+  }) => {
     // The app names the copy after the original, so copeProfile's cleanup would find it
     // too; deleteAfterTest covers a copy name that doesn't contain the original.
     const duplicatedName = await profileMgmt.duplicateProfile(copeProfile.name);
     deleteAfterTest(duplicatedName);
 
-    expect(await profileMgmt.countProfilesWithName(duplicatedName)).toBeGreaterThanOrEqual(1);
+    expect(
+      await profileMgmt.countProfilesWithName(duplicatedName),
+    ).toBeGreaterThanOrEqual(1);
     await profileMgmt.openProfileDetailsFromTable(duplicatedName);
     await profileMgmt.verifyLastUpdateFields();
   });
 
   test("deleteLinkedProfile - Should Fail", async () => {
     const linkedProfileName = "Playwright Linked";
-    test.skip(!(await profileMgmt.profileExists(linkedProfileName)), `"${linkedProfileName}" is missing`);
+    test.skip(
+      !(await profileMgmt.profileExists(linkedProfileName)),
+      `"${linkedProfileName}" is missing`,
+    );
 
     expect(await profileMgmt.deleteProfile(linkedProfileName)).toBe(false);
   });
 
-  test("deleteUnlinkedProfile - Should Succeed", async ({ deleteAfterTest }, testInfo) => {
+  test("deleteUnlinkedProfile - Should Succeed", async ({
+    deleteAfterTest,
+  }, testInfo) => {
     const name = buildTestProfileName(testInfo);
     deleteAfterTest(name); // in case the delete step fails
 
