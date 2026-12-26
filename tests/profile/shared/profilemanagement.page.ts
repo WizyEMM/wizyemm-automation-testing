@@ -71,35 +71,40 @@ export class ProfileManagementPage {
       .catch(() => {});
   }
 
-  async searchProfile(profileName: string): Promise<void> {
+  /**
+   * Filters the table by name and returns how many profiles the API matched.
+   * Waits for the row only when the API says the profile exists.
+   */
+  async searchProfile(profileName: string): Promise<number> {
     const searchBox = this.page
       .getByRole("textbox", { name: /Filter by.*name/i })
       .first();
+    const filtered = this.page.waitForResponse(
+      (resp) =>
+        resp.request().method() === "GET" &&
+        resp.url().includes("/api/v1/profiles?") &&
+        decodeURIComponent(resp.url()).includes(
+          `filter[name][LIKE]=%${profileName}%`
+        ) &&
+        resp.ok()
+    );
     await searchBox.clear();
     await searchBox.click();
     await searchBox.fill(profileName);
+    await this.page.getByRole("button", { name: "Refresh" }).click();
 
-    // Validate list GET after Refresh (matches search spec pattern)
-    const [searchListResponse] = await Promise.all([
-      this.page.waitForResponse(
-        (resp) =>
-          resp.url().includes("/api/v1/profiles") &&
-          resp.request().method() === "GET" &&
-          resp.status() === 200
-      ),
-      this.page.getByRole("button", { name: "Refresh" }).click(),
-    ]);
-    expect(searchListResponse.status()).toBe(200);
+    const body = await (await filtered).json();
+    const matches: number =
+      body?.meta?.filteredCount ??
+      (Array.isArray(body?.data) ? body.data.length : 0);
 
     await this.waitForTable();
-
-    // Wait for the profile name to appear in the table body, but don't fail if it doesn't
-    const profileRow = this.page.locator(`table tbody`, { hasText: profileName });
-    try {
-      await profileRow.waitFor({ state: "visible", timeout: 3000 });
-    } catch (error) {
-      // Profile not found in results - this is fine, let countProfilesWithName return 0
+    if (matches > 0) {
+      await expect(
+        this.page.locator("table tbody", { hasText: profileName })
+      ).toBeVisible();
     }
+    return matches;
   }
 
   async clickSortColumn(columnName: string, reps: number = 3): Promise<void> {
@@ -158,7 +163,7 @@ export class ProfileManagementPage {
     await this.waitForTable();
   }
   async countProfilesWithName(profileName: string): Promise<number> {
-    await this.searchProfile(profileName);
+    if ((await this.searchProfile(profileName)) === 0) return 0;
     const rows = this.page.getByRole("row", {
       name: new RegExp(profileName, "i"),
     });
@@ -485,13 +490,19 @@ export class ProfileManagementPage {
 
   async verifyLastUpdateFields(): Promise<void> {
     await expect(this.page.getByText("Last Update Time")).toBeVisible();
-    await expect(this.page.getByText("Last Updated By")).toBeVisible();
+    // A freshly created profile can open before its update info is available,
+    // so reload until "Last Updated By" shows
+    const updatedBy = this.page.getByText("Last Updated By");
+    await expect(async () => {
+      if (!(await updatedBy.isVisible())) {
+        await this.page.reload();
+      }
+      await expect(updatedBy).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 30_000 });
   }
 
   async profileExists(profileName: string): Promise<boolean> {
-    await this.searchProfile(profileName);
-    const count = await this.countProfilesWithName(profileName);
-    return count > 0;
+    return (await this.countProfilesWithName(profileName)) > 0;
   }
 
   private generateTimestamp(): string {
