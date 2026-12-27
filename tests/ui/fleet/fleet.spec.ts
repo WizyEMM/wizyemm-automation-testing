@@ -77,7 +77,7 @@ test.describe("Fleet Management", () => {
 
     await fleetPage.navigateToApplicationLogs();
 
-    await page.getByRole("button", { name: "Refresh" }).click();
+    await fleetPage.clickRefresh();
     await fleetPage.sortApplicationLogsColumns(applicationLogsData.sortColumns);
 
     await fleetPage.applyApplicationLogFilters(
