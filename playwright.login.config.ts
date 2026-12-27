@@ -6,7 +6,7 @@ import config from './utils/env';
  * This does NOT use globalSetup - each test handles its own login
  */
 export default defineConfig({
-  testDir: './tests/login',
+  testDir: './tests/ui/login',
   testMatch: ['**/login.spec.ts', '**/language.spec.ts'],
   /* Run tests in files in parallel */
   fullyParallel: false,

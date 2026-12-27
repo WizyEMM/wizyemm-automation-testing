@@ -8,7 +8,7 @@ import config from './utils/env';
  */
 
 export default defineConfig({
-  testDir: './tests/login',
+  testDir: './tests/ui/login',
   testMatch: ['**/login.jamf.spec.ts'],
   /* Run tests in files in parallel */
   fullyParallel: false,

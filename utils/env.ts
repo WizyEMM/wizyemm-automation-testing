@@ -1,8 +1,8 @@
 import path from "path";
 
-// Load environment variables from .env.TEST_ENV when provided, otherwise fall back to .env
+// Load environment variables from .env/.env.TEST_ENV when provided, otherwise fall back to .env/.env
 const envFileName = process.env.TEST_ENV ? `.env.${process.env.TEST_ENV}` : ".env";
-const envPath = path.resolve(__dirname, "..", envFileName);
+const envPath = path.resolve(__dirname, "../.env", envFileName);
 
 require("dotenv").config({ path: envPath });
 
