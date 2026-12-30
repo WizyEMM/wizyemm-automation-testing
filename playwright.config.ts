@@ -59,7 +59,7 @@ const defaultProjects = [
  */
 export default defineConfig({
   globalSetup: './utils/authManager/globalSetup.ts',
-  testDir: './tests',
+  testDir: './tests/ui',
   // Explicitly set output directories to prevent generating outside project
   outputDir: './test-results',
   snapshotDir: './snapshots',

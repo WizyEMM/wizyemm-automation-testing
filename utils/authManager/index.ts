@@ -14,7 +14,7 @@ import {
   JAMF_AUTH_ENV,
 } from "./cache";
 import { AuthCacheData, CookieData, TokenData } from "./types";
-import { FirstLoginDialogs, saveFirstLoginRecord } from "../../components/firstLoginDialogs.component";
+import { FirstLoginDialogs, saveFirstLoginRecord } from "../../tests/components/firstLoginDialogs.component";
 import {
   clickJamfIdSubmit,
   waitForJamfAppAfterIdp,
