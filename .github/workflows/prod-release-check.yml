@@ -1,0 +1,20 @@
+name: Prod Release Check (Regional)
+
+# One dispatch runs the Release Check scope (every test tagged @release: login
+# + read-only dashboard checks) against all regional prod instances in
+# parallel. Each instance reports on its own (Slack, Allure, WizyReport).
+
+on:
+  workflow_dispatch:
+
+jobs:
+  release-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        instance: [prod-apac, prod-id, prod-au, prod-india]
+    uses: ./.github/workflows/_run-instance.yml
+    with:
+      instance: ${{ matrix.instance }}
+      test_scope: 'Release Check'
+    secrets: inherit

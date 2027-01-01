@@ -13,7 +13,7 @@ on:
         required: true
         type: string
       test_scope:
-        description: 'Login Tests Only | All Tests | Login + All Tests'
+        description: 'Login Tests Only | All Tests | Login + All Tests | Release Check'
         required: true
         type: string
 
