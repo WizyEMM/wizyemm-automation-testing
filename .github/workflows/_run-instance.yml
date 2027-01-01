@@ -203,8 +203,9 @@ jobs:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           GITHUB_WORKFLOW: ${{ github.workflow }}
           INSTANCE: ${{ inputs.instance }}
-          # Route the Slack channel by the instance's environment, not the git branch.
-          REPORT_ENVIRONMENT: ${{ (startsWith(inputs.instance, 'prod-') || startsWith(inputs.instance, 'jamf-prod')) && 'production' || 'staging' }}
+          # Slack channel follows the branch, not the instance: runs from main post
+          # to the prod channel; any other branch (e.g. testing CI) posts to staging.
+          REPORT_ENVIRONMENT: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
         run: |
           export ALLURE_REPORT_URL="$(cat report-meta/signed_url 2>/dev/null || true)"
           export ALLURE_VERSION="$(cat report-meta/report_version 2>/dev/null || true)"
