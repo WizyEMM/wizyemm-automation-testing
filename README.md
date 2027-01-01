@@ -53,19 +53,20 @@ npx playwright install
 ```ts
 // utils/env.ts
 const envFileName = process.env.TEST_ENV ? `.env.${process.env.TEST_ENV}` : ".env";
+const envPath = path.resolve(__dirname, "../.env", envFileName);
 ```
 
 So the npm script you run decides which file is loaded:
 
 | Command | Sets `TEST_ENV` | Loads file |
 |---|---|---|
-| `npm run test:staging` | `staging` | `.env.staging` |
-| `npm run test:prod` | `production` | `.env.production` |
-| `npm run test:dev` | `development` | `.env.development` |
-| `npm run test:jamf` | `jamf` | `.env.jamf` |
-| `npm test` | *(unset)* | `.env` (fallback) |
+| `npm run test:staging` | `staging` | `.env/.env.staging` |
+| `npm run test:prod` | `production` | `.env/.env.production` |
+| `npm run test:dev` | `development` | `.env/.env.development` |
+| `npm run test:jamf` | `jamf` | `.env/.env.jamf` |
+| `npm test` | *(unset)* | `.env/.env` (fallback) |
 
-Create the file(s) for the environment(s) you actually test against, in the **project root**. Each file has exactly these five keys:
+Create the file(s) for the environment(s) you actually test against, in the **`.env/` folder** (copy `.env/.env.example` to start). Each file has exactly these five keys:
 
 ```dotenv
 NAMESPACE=<namespace of the instance>
@@ -81,7 +82,7 @@ PASSWORD=<password for that email>
 https://{NAMESPACE}.{REGION}.{DOMAIN}
 ```
 
-**Example — `.env.staging`:**
+**Example — `.env/.env.staging`:**
 
 ```dotenv
 NAMESPACE=teama-automation
@@ -93,7 +94,7 @@ PASSWORD=your-password
 
 ...produces `https://teama-automation.staging-us.wizyemm.app`.
 
-**Example — `.env.jamf`** (note the JAMF domain differs):
+**Example — `.env/.env.jamf`** (note the JAMF domain differs):
 
 ```dotenv
 NAMESPACE=qa-test-jamf-automation
@@ -103,7 +104,7 @@ EMAIL=<jamf admin email>
 PASSWORD=<jamf admin password>
 ```
 
-> ⚠️ **Never commit `.env` files.** They hold real credentials and are already excluded via `.gitignore` (`.env*`). If you accidentally stage one, unstage it before committing. The admin account must have access to the target namespace or the tests will fail at login.
+> ⚠️ **Never commit `.env` files.** They hold real credentials and are already excluded via `.gitignore` (everything in `.env/` except `.env.example`). If you accidentally stage one, unstage it before committing. The admin account must have access to the target namespace or the tests will fail at login.
 
 ---
 
@@ -123,8 +124,8 @@ npm run test:jamf         # against the JAMF instance
 Append `--` then the path (the `--` passes the argument through to Playwright):
 
 ```bash
-npm run test:staging -- tests/login/login.spec.ts
-npm run test:staging -- tests/fleet
+npm run test:staging -- tests/ui/login/login.spec.ts
+npm run test:staging -- tests/ui/fleet
 ```
 
 ### Login & language tests (standalone config)
@@ -216,13 +217,17 @@ Each message includes:
 ## Project Structure
 
 ```
-tests/                 End-to-end specs, organized by feature
-  _base/               Shared test fixture (JAMF session handling)
-  login/               Login + language tests (standalone configs)
-  dashboard/ fleet/ enrollment/ application/ configuration/
-  profile/ settings/ notifications/ adminaccounts/
+tests/
+  ui/                  End-to-end specs only, organized by feature
+    login/             Login + language tests (standalone configs)
+    dashboard/ fleet/ enrollment/ application/ configuration/
+    profile/ settings/ notifications/ adminaccounts/
+  pages/<feature>/     Page objects and feature flows/helpers
+  data/<feature>/      Test data and data stores
+  components/          Reusable UI pieces shared across pages (side menu, profile form, dialogs)
+  fixtures/            Playwright fixtures (shared test base with JAMF session handling, profile, user)
 utils/
-  env.ts               Loads the right .env and composes baseURL
+  env.ts               Loads the right .env/.env.<TEST_ENV> and composes baseURL
   helpers.ts           Shared action helpers (clicks, waits, search, etc.)
   authManager/         Login, session caching, JAMF auth flow, globalSetup
 scripts/               Allure history, signed URLs, Slack + WizyReport reporting
@@ -236,7 +241,7 @@ playwright.login.jamf.config.ts  JAMF login tests
 
 ## Contribution Guidelines
 
-- **Writing tests:** follow the Page Object Model 3-file pattern (`*.page.ts`, `*.ts`, `*.spec.ts`) and the existing `tests/` structure.
+- **Writing tests:** put the spec in `tests/ui/<feature>/`, the page object in `tests/pages/<feature>/` and its data in `tests/data/<feature>/`.
 - **Branches:** branch off `development`, name them `<type>/<short-description>` (see the Branch Naming Guide).
 - **Commits:** use Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:` …) — see the Commit Message Guide.
 - **Pull requests:** fill out the PR template completely and link the related ticket. At least one core-team approval is required; no direct pushes to `main` or `development`.

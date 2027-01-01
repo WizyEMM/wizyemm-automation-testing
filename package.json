@@ -2,7 +2,6 @@
   "name": "wizyemm-automation-testing",
   "version": "1.0.0",
   "description": "This README would normally document whatever steps are necessary to get your application up and running.",
-  "main": "index.js",
   "scripts": {
     "clean:allure": "if exist allure-results (echo Deleting allure-results && rd /s /q allure-results) else (echo allure-results folder does not exist)",
     "test": "cross-env HEADLESS=false npx playwright test",
