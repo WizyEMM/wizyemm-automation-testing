@@ -60,6 +60,8 @@ const defaultProjects = [
 export default defineConfig({
   globalSetup: './utils/authManager/globalSetup.ts',
   testDir: './tests/ui',
+  // Login specs run under their own configs (playwright.login*.config.ts)
+  testIgnore: ['**/login/**'],
   // Explicitly set output directories to prevent generating outside project
   outputDir: './test-results',
   snapshotDir: './snapshots',

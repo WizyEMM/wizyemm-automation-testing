@@ -11,7 +11,7 @@ import {
 
 
 test.describe("Dashboard Navigation", () => {
-  test("navigateMenu - should navigate through main menu items and return to dashboard", { tag: [`@smoke`, `@regression`] }, async ({
+  test("navigateMenu - should navigate through main menu items and return to dashboard", { tag: [`@smoke`, `@regression`, `@release`] }, async ({
     page,
   }) => {
     const dashboardPage = new DashboardPage(page);
@@ -37,7 +37,7 @@ test.describe("Dashboard Navigation", () => {
     await dashboardPage.verifyURL(`${config.baseUrl}/dashboard`);
   });
 
-  test("displayAllWidgets - should display all dashboard widgets", {tag: [`@smoke`, `@regression`]}, async ({ page }) => {
+  test("displayAllWidgets - should display all dashboard widgets", { tag: [`@smoke`, `@regression`, `@release`] }, async ({ page }) => {
     const dashboardPage = new DashboardPage(page);
 
     // Auth is handled by globalSetup
@@ -47,7 +47,7 @@ test.describe("Dashboard Navigation", () => {
 });
 
 test.describe("Header Navigation", () => {
-  test("openHeaderIcons - should open help center and settings from header icons", { tag: [`@smoke`, `@regression`] }, async ({
+  test("openHeaderIcons - should open help center and settings from header icons", { tag: [`@smoke`, `@regression`, `@release`] }, async ({
     page,
   }) => {
     const dashboardPage = new DashboardPage(page);
@@ -69,7 +69,7 @@ test.describe("Header Navigation", () => {
     await headerNav.verifyHelpCenterURL(helpCenterPage2);
   });
 
-  test("openAlertsNotifs - should open alerts and notifications dropdowns", { tag: [`@regression`] }, async ({ page }) => {
+  test("openAlertsNotifs - should open alerts and notifications dropdowns", { tag: [`@regression`, `@release`] }, async ({ page }) => {
     const dashboardPage = new DashboardPage(page);
     const alertPage = new AlertEventsPage(page);
 
@@ -79,7 +79,7 @@ test.describe("Header Navigation", () => {
     await alertPage.openNotifications();
   });
 
-  test("verifyAppVersions - should show valid frontend and backend versions", { tag: [`@smoke`, `@regression`] }, async ({ page }, testInfo) => {
+  test("verifyAppVersions - should show valid frontend and backend versions", { tag: [`@smoke`, `@regression`, `@release`] }, async ({ page }, testInfo) => {
     const dashboardPage = new DashboardPage(page);
     const headerNav = new HeaderNavigationPage(page);
 
@@ -136,7 +136,7 @@ test.describe("Dashboard Customization", () => {
 // The terms dialog and the New Release modal show only once, before any test runs, so
 // globalSetup handles them and records what they showed; these tests check that record.
 
-test("termsDialog - should require both agreements before accepting the terms on first login", { tag: [`@regression`] }, async ({}, testInfo) => {
+test("termsDialog - should require both agreements before accepting the terms on first login", { tag: [`@regression`, `@release`] }, async ({}, testInfo) => {
   const terms = readFirstLoginRecord()?.terms;
   test.skip(!terms, "The terms dialog shows only on an account's first login; it did not show this run");
 
@@ -150,7 +150,7 @@ test("termsDialog - should require both agreements before accepting the terms on
   expect(terms!.hiddenAfterAccept, "dialog closes after Accept").toBe(true);
 });
 
-test("newReleaseModal - should show New Release once per version and stay dismissed", { tag: [`@regression`] }, async ({}, testInfo) => {
+test("newReleaseModal - should show New Release once per version and stay dismissed", { tag: [`@regression`, `@release`] }, async ({}, testInfo) => {
   const newRelease = readFirstLoginRecord()?.newRelease;
   test.skip(!newRelease, "New Release shows only on the first dashboard load after a new minor version; it did not show this run");
 

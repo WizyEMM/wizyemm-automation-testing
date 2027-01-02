@@ -3,7 +3,7 @@ description: 'Fetch app version and run login and/or full Playwright suites for 
 
 inputs:
   test_scope:
-    description: 'Login Tests Only | All Tests | Login + All Tests'
+    description: 'Login Tests Only | All Tests | Login + All Tests | Release Check'
     required: true
   login_config:
     description: 'Playwright login config path'
@@ -85,10 +85,17 @@ runs:
         fi
 
         # Backend version: the app page names its backend host in window.APP.backendHostName.
-        BACKEND_HOST=$(curl -s --max-time 10 "https://${NAMESPACE}.${REGION}.${DOMAIN}/" | grep -o '"backendHostName":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+        # Both calls retry, since a slow answer now and then used to drop the BE version.
+        APP_PAGE=$(curl -s --max-time 15 --retry 2 --retry-all-errors "https://${NAMESPACE}.${REGION}.${DOMAIN}/" || true)
+        BACKEND_HOST=$(echo "$APP_PAGE" | grep -o '"backendHostName":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
         BE_VERSION=""
-        if [ -n "$BACKEND_HOST" ]; then
-          BE_VERSION=$(curl -s --max-time 10 "${BACKEND_HOST}/api/public/version" | jq -r '.version // ""' 2>/dev/null || echo "")
+        if [ -z "$BACKEND_HOST" ]; then
+          echo "⚠️ Could not read the backend host from the app page"
+        else
+          BE_VERSION=$(curl -s --max-time 15 --retry 2 --retry-all-errors "${BACKEND_HOST}/api/public/version" | jq -r '.version // ""' 2>/dev/null || echo "")
+          if [ -z "$BE_VERSION" ]; then
+            echo "⚠️ The backend version API did not answer"
+          fi
         fi
         if [ -z "$BE_VERSION" ]; then
           echo "⚠️ Failed to fetch backend version, will proceed without it"
@@ -98,7 +105,7 @@ runs:
         echo "be_version=$BE_VERSION" >> $GITHUB_OUTPUT
 
     - name: Run login tests
-      if: inputs.test_scope == 'Login Tests Only' || inputs.test_scope == 'Login + All Tests'
+      if: inputs.test_scope == 'Login Tests Only' || inputs.test_scope == 'Login + All Tests' || inputs.test_scope == 'Release Check'
       shell: bash
       env:
         DOMAIN: ${{ inputs.domain }}
@@ -117,7 +124,10 @@ runs:
       run: |
         BEFORE=$(find allure-results -maxdepth 1 -name '*-result.json' 2>/dev/null | wc -l || true)
         set +e
-        npx playwright test --config=${{ inputs.login_config }} --reporter=line,allure-playwright
+        # Release Check runs only the login tests tagged @release
+        GREP=""
+        if [ "${{ inputs.test_scope }}" = "Release Check" ]; then GREP="--grep @release"; fi
+        npx playwright test --config=${{ inputs.login_config }} $GREP --reporter=line,allure-playwright
         CODE=$?
         set -e
         AFTER=$(find allure-results -maxdepth 1 -name '*-result.json' 2>/dev/null | wc -l || true)
@@ -155,6 +165,36 @@ runs:
             echo "⚠️ Some tests reported failures — captured in Allure/Slack (workflow stays green)."
           else
             echo "❌ Test run produced no results (exit $CODE) — treating as crash/config/infra error."
+            exit "$CODE"
+          fi
+        fi
+
+    - name: Run release check tests
+      if: always() && inputs.test_scope == 'Release Check'
+      shell: bash
+      env:
+        DOMAIN: ${{ inputs.domain }}
+        EMAIL: ${{ inputs.email }}
+        NAMESPACE: ${{ inputs.namespace }}
+        PASSWORD: ${{ inputs.password }}
+        REGION: ${{ inputs.region }}
+        TEST_ENV: ${{ inputs.test_env }}
+        LSCACHE_KEY: ${{ inputs.lscache_key }}
+        LSCACHE_VALUE: ${{ inputs.lscache_value }}
+      # Every test tagged @release (read-only checks). Green-check with crash
+      # detection (see note on the login step above); no tagged tests = crash.
+      run: |
+        BEFORE=$(find allure-results -maxdepth 1 -name '*-result.json' 2>/dev/null | wc -l || true)
+        set +e
+        npx playwright test --grep @release --config=playwright.config.ts --project=chromium --reporter=line,allure-playwright
+        CODE=$?
+        set -e
+        AFTER=$(find allure-results -maxdepth 1 -name '*-result.json' 2>/dev/null | wc -l || true)
+        if [ "$CODE" -ne 0 ]; then
+          if [ "$AFTER" -gt "$BEFORE" ]; then
+            echo "⚠️ Some release check tests reported failures — captured in Allure/Slack (workflow stays green)."
+          else
+            echo "❌ Release check run produced no results (exit $CODE) — treating as crash/config/infra error."
             exit "$CODE"
           fi
         fi

@@ -124,13 +124,24 @@ npm run test:jamf         # against the JAMF instance
 Append `--` then the path (the `--` passes the argument through to Playwright):
 
 ```bash
-npm run test:staging -- tests/ui/login/login.spec.ts
+npm run test:staging -- tests/ui/dashboard/dashboard.spec.ts
 npm run test:staging -- tests/ui/fleet
 ```
 
+### Release check tests (`@release` tag)
+
+Tests tagged `@release` are the read-only checks run on every production release: login, language switching, and the dashboard checks (menus, widgets, header icons, app versions, first-login dialogs). Tests that save data (like the dashboard layout tests) must not get this tag.
+
+```bash
+npx playwright test --config=playwright.login.config.ts --grep @release
+npx playwright test --config=playwright.config.ts --project=chromium --grep @release
+```
+
+In CI, pick **Release Check** in *Playwright Tests V3* for one instance, or run *Prod Release Check (Regional)* to check prod-apac, prod-id, prod-au and prod-india in parallel. The regional run posts one Slack summary with a row per instance and one combined Allure report, grouped by instance. To add a test to the release check, add `@release` to its tags. No workflow change is needed.
+
 ### Login & language tests (standalone config)
 
-Login and language tests use their own config that does **not** use the cached auth session — each test logs in fresh:
+Login and language tests use their own config that does **not** use the cached auth session — each test logs in fresh. The main config skips `tests/ui/login`, so always run them with a login config:
 
 ```bash
 # Normal instance

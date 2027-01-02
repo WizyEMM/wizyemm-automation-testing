@@ -52,9 +52,8 @@ function formatDuration(milliseconds) {
  * passed on retry has two files. Like the Allure report, the last attempt decides
  * the test's result; earlier failures make it "passed on retry".
  */
-function collectTestOutcomes() {
+function collectTestOutcomes(resultsPath = config.testResults.allureResultsPath) {
   const outcomes = [];
-  const resultsPath = config.testResults.allureResultsPath;
   if (!fs.existsSync(resultsPath)) return outcomes;
 
   const attemptsByTest = new Map();
@@ -87,10 +86,10 @@ function collectTestOutcomes() {
  * Test counts per final result. passed includes tests that passed on retry;
  * passedOnRetry says how many of them needed a retry.
  */
-async function getTestStatistics() {
+function getTestStatistics(resultsPath) {
   const stats = { total: 0, passed: 0, passedOnRetry: 0, failed: 0, skipped: 0 };
   try {
-    for (const { outcome } of collectTestOutcomes()) {
+    for (const { outcome } of collectTestOutcomes(resultsPath)) {
       stats.total++;
       if (outcome === 'passed') stats.passed++;
       else if (outcome === 'passedOnRetry') { stats.passed++; stats.passedOnRetry++; }
@@ -142,6 +141,26 @@ async function getPerformanceMetrics() {
 }
 
 /**
+ * Short run name for the Slack title: the picked test scope, shortened where it is long.
+ */
+function runLabel(testScope) {
+  const labels = { 'Login Tests Only': 'Login' };
+  return labels[testScope] || testScope || 'Tests';
+}
+
+/**
+ * Slack title: <type> · <run> · <where> · <versions>, e.g.
+ * "UI · Release Check · prod-au · FE v2.73.2 · BE v4.76.2". A version that could
+ * not be fetched shows as "unknown"; pass null to leave it out (e.g. no FE for API tests).
+ */
+function buildTitle({ testType, testScope, where, feVersion, beVersion }) {
+  const version = (name, value) => (value === null ? null : `${name} ${value ? `v${value}` : 'unknown'}`);
+  return [testType || 'UI', runLabel(testScope), where, version('FE', feVersion), version('BE', beVersion)]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
  * Replace template placeholders in a string
  */
 function replacePlaceholders(template, values) {
@@ -166,6 +185,32 @@ function getFormattedTimestamp() {
   });
 }
 
+// Determine which channel to use.
+// Preferred (V3): REPORT_ENVIRONMENT from _run-instance.yml, which is 'production'
+// for any run from main and 'staging' for any other branch, whatever the instance.
+// Fallback (legacy v2, no REPORT_ENVIRONMENT): route by git branch as before.
+function getSlackChannel() {
+  const reportEnv = (process.env.REPORT_ENVIRONMENT || '').toLowerCase();
+  if (reportEnv === 'production') {
+    console.log('🚀 Run is from main - using production channel');
+    return config.slack.channel; // Production channel from config
+  }
+  if (reportEnv === 'staging') {
+    console.log('🔄 Run is not from main - using staging channel');
+    return 'C0AA2U56LKT'; // Staging channel
+  }
+
+  // Legacy fallback: branch-based routing (v2 does not set REPORT_ENVIRONMENT)
+  const branchRef = process.env.GITHUB_REF || '';
+  if (branchRef.includes('development')) {
+    console.log('🔄 Detected development branch - using staging channel');
+    return 'C0AA2U56LKT'; // Staging channel
+  } else {
+    console.log('🚀 Using production channel');
+    return config.slack.channel; // Production channel from config
+  }
+}
+
 async function sendSlackReport() {
   try {
     // Set timezone from config
@@ -173,7 +218,6 @@ async function sendSlackReport() {
     
     // Get environment variables
     const SLACK_BOT_TOKEN = process.env.SLACK_BOT_TOKEN;
-    const RELEASE_TITLE = process.env.RELEASE_TITLE;
     const GITHUB_WORKFLOW = process.env.GITHUB_WORKFLOW || 'GitHub Actions';
     const GITHUB_REF = process.env.GITHUB_REF || '';
     const GITHUB_HEAD_REF = process.env.GITHUB_HEAD_REF || '';
@@ -181,17 +225,13 @@ async function sendSlackReport() {
     const ALLURE_VERSION = process.env.ALLURE_VERSION || 'Unknown';
     const INSTANCE = process.env.INSTANCE || '';
     const BE_VERSION = process.env.BE_VERSION || '';
+    const FE_VERSION = process.env.FE_VERSION || '';
+    const TEST_TYPE = process.env.TEST_TYPE || 'UI';
+    const TEST_SCOPE = process.env.TEST_SCOPE || '';
     
     if (!ALLURE_REPORT_URL) {
       console.error('❌ ALLURE_REPORT_URL is required');
       process.exit(1);
-    }
-    
-    // Log version detection method
-    if (RELEASE_TITLE) {
-      console.log(`🔍 Version detected: ${RELEASE_TITLE}`);
-    } else {
-      console.log('ℹ️ No version detected - will be shown as "Test Report" in Slack');
     }
     
     console.log(`📊 Allure Report: ${ALLURE_VERSION}`);
@@ -201,49 +241,18 @@ async function sendSlackReport() {
       process.exit(1);
     }
 
-    // Determine which channel to use.
-    // Preferred (V3): route by the instance's environment passed as REPORT_ENVIRONMENT.
-    // Fallback (legacy v2, no REPORT_ENVIRONMENT): route by git branch as before.
-    function getSlackChannel() {
-      const reportEnv = (process.env.REPORT_ENVIRONMENT || '').toLowerCase();
-      if (reportEnv === 'production') {
-        console.log('🚀 Instance environment is production - using production channel');
-        return config.slack.channel; // Production channel from config
-      }
-      if (reportEnv === 'staging') {
-        console.log('🔄 Instance environment is staging - using staging channel');
-        return 'C0AA2U56LKT'; // Staging channel
-      }
-
-      // Legacy fallback: branch-based routing (v2 does not set REPORT_ENVIRONMENT)
-      const branchRef = GITHUB_REF || '';
-      if (branchRef.includes('development')) {
-        console.log('🔄 Detected development branch - using staging channel');
-        return 'C0AA2U56LKT'; // Staging channel
-      } else {
-        console.log('🚀 Using production channel');
-        return config.slack.channel; // Production channel from config
-      }
-    }
-
     const targetChannel = getSlackChannel();
 
-    // Set report header using config templates + add test run version
-    let reportHeader = RELEASE_TITLE 
-      ? replacePlaceholders(config.messages.reportHeaderTemplate.withRelease, { releaseTitle: RELEASE_TITLE })
-      : replacePlaceholders(config.messages.reportHeaderTemplate.withoutRelease, { timestamp: getFormattedTimestamp() });
-    
-    // Prefix the instance so a matrix run's messages are clearly distinguishable.
-    if (INSTANCE) {
-      reportHeader = `[${INSTANCE}] ${reportHeader}`;
-    }
-    reportHeader += ` | ${ALLURE_VERSION}`;
-    if (BE_VERSION) {
-      reportHeader += ` | BE v${BE_VERSION}`;
-    }
+    const reportHeader = buildTitle({
+      testType: TEST_TYPE,
+      testScope: TEST_SCOPE,
+      where: INSTANCE || 'unknown instance',
+      feVersion: FE_VERSION,
+      beVersion: BE_VERSION,
+    });
 
     // Get test statistics from Allure v3 results
-    const testStats = await getTestStatistics();
+    const testStats = getTestStatistics();
     const totalTests = testStats.total;
     const passedTests = testStats.passed;
     const flakyTests = testStats.passedOnRetry; // passed, but only after a retry
@@ -501,5 +510,9 @@ if (typeof fetch === 'undefined') {
   global.fetch = fetch;
 }
 
-// Run the script
-sendSlackReport();
+module.exports = { config, getSlackChannel, collectTestOutcomes, getTestStatistics, buildTitle, formatDuration, getFormattedTimestamp };
+
+// Send the report only when run directly (the release summary requires this file for its helpers)
+if (require.main === module) {
+  sendSlackReport();
+}
