@@ -168,6 +168,19 @@ export const ProfileData = {
     cameraDisabled: "Camera disabled",
     // BYOD (work profile) has no Bluetooth policies.
     screenCaptureDisabled: "Disable screen capture",
+    deviceCameraDisabled: "Disable camera",
+  },
+
+  policySearch: {
+    bluetooth: {
+      term: "Bluetooth",
+      policies: ["Set Bluetooth off", "Disallow config Bluetooth (Android 7.0 or later)"],
+      sections: {
+        shown: ["Global Settings", "User Restrictions"],
+        hidden: ["Report Settings", "Transparency Management"],
+      },
+    },
+    nonExistentTerm: "Airplane Mode",
   },
 };
 
