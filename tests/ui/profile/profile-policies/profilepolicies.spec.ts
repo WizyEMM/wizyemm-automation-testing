@@ -32,4 +32,58 @@ test.describe("Profile Policies Tests", () => {
     await profilePolicies.searchPolicy("screen capture");
     await profilePolicies.togglePolicySwitch(ProfileData.policies.screenCaptureDisabled);
   });
+
+  test("searchPolicy - Search for an existing device policy", {
+    tag: ["@regression"],
+    annotation: { type: "Wizy Bin", description: "EMM-TC122" },
+  }, async ({ fmProfile }) => {
+    const { term, policies, sections } = ProfileData.policySearch.bluetooth;
+
+    await fmProfile.open();
+    await profilePolicies.expectSections({ shown: [...sections.shown, ...sections.hidden], hidden: [] });
+
+    await profilePolicies.searchPolicy(term);
+    await profilePolicies.expectPolicies(policies);
+    await profilePolicies.expectSections(sections);
+  });
+
+  test("searchNoResult - Search for a non-existent device policy", {
+    tag: ["@regression"],
+    annotation: { type: "Wizy Bin", description: "EMM-TC123" },
+  }, async ({ fmProfile }) => {
+    await fmProfile.open();
+    await profilePolicies.searchPolicy(ProfileData.policySearch.nonExistentTerm);
+    await profilePolicies.expectNoPoliciesFound(ProfileData.policySearch.nonExistentTerm);
+  });
+
+  test("clearSearch - Clear the policy search", {
+    tag: ["@regression"],
+    annotation: { type: "Wizy Bin", description: "EMM-TC124" },
+  }, async ({ fmProfile }) => {
+    await fmProfile.open();
+    const allPolicies = await profilePolicies.getPolicyNames();
+
+    await profilePolicies.searchPolicy(ProfileData.policySearch.nonExistentTerm);
+    await profilePolicies.expectNoPoliciesFound(ProfileData.policySearch.nonExistentTerm);
+
+    await profilePolicies.clearSearch();
+    await profilePolicies.expectPolicies(allPolicies);
+  });
+
+  test("toggleSave - Toggle device policies and save", {
+    tag: ["@regression"],
+    annotation: { type: "Wizy Bin", description: "EMM-TC125" },
+  }, async ({ fmProfile }) => {
+    const policies = [
+      ProfileData.policies.deviceCameraDisabled,
+      ProfileData.policies.screenCaptureDisabled,
+    ];
+
+    await fmProfile.open();
+    await profilePolicies.toggleEachSwitchAndBack();
+
+    await profilePolicies.expectPoliciesOff(policies);
+    await profilePolicies.enablePoliciesAndSave(policies);
+    await profilePolicies.expectPoliciesOnAfterReload(policies);
+  });
 });
