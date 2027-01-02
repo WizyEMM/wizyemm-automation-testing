@@ -85,10 +85,17 @@ runs:
         fi
 
         # Backend version: the app page names its backend host in window.APP.backendHostName.
-        BACKEND_HOST=$(curl -s --max-time 10 "https://${NAMESPACE}.${REGION}.${DOMAIN}/" | grep -o '"backendHostName":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+        # Both calls retry, since a slow answer now and then used to drop the BE version.
+        APP_PAGE=$(curl -s --max-time 15 --retry 2 --retry-all-errors "https://${NAMESPACE}.${REGION}.${DOMAIN}/" || true)
+        BACKEND_HOST=$(echo "$APP_PAGE" | grep -o '"backendHostName":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
         BE_VERSION=""
-        if [ -n "$BACKEND_HOST" ]; then
-          BE_VERSION=$(curl -s --max-time 10 "${BACKEND_HOST}/api/public/version" | jq -r '.version // ""' 2>/dev/null || echo "")
+        if [ -z "$BACKEND_HOST" ]; then
+          echo "⚠️ Could not read the backend host from the app page"
+        else
+          BE_VERSION=$(curl -s --max-time 15 --retry 2 --retry-all-errors "${BACKEND_HOST}/api/public/version" | jq -r '.version // ""' 2>/dev/null || echo "")
+          if [ -z "$BE_VERSION" ]; then
+            echo "⚠️ The backend version API did not answer"
+          fi
         fi
         if [ -z "$BE_VERSION" ]; then
           echo "⚠️ Failed to fetch backend version, will proceed without it"
