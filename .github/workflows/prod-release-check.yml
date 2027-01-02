@@ -1,0 +1,80 @@
+name: Prod Release Check (Regional)
+
+# One dispatch runs the Release Check scope (every test tagged @release: login
+# + read-only dashboard checks) against all regional prod instances in
+# parallel. Each instance keeps its own Allure report and WizyReport entry; Slack
+# gets one summary message with a combined Allure report for all instances.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  release-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in sync with INSTANCES in the summary job below.
+        instance: [prod-apac, prod-id, prod-au, prod-india]
+    uses: ./.github/workflows/_run-instance.yml
+    with:
+      instance: ${{ matrix.instance }}
+      test_scope: 'Release Check'
+      slack_report: false
+    secrets: inherit
+
+  # ============ ONE SUMMARY + COMBINED REPORT ============
+  summary:
+    if: always()
+    needs: [release-check]
+    runs-on: ubuntu-latest
+    env:
+      INSTANCES: prod-apac,prod-id,prod-au,prod-india
+      TEST_TYPE: UI
+      TEST_SCOPE: Release Check
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Download every instance's Allure results
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: artifacts/results
+          pattern: allure-results-*-${{ github.run_id }}
+
+      - name: Download every instance's report metadata
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: artifacts/meta
+          pattern: report-meta-*-${{ github.run_id }}
+
+      - name: Merge results, grouped by instance
+        id: merge
+        run: node scripts/release-summary.js merge
+
+      - name: Generate combined Allure report
+        run: |
+          npm install -g allure
+          allure generate allure-results -o allure-report --config config/allure-release-summary.mjs || true
+
+      - uses: ./.github/actions/gcs-upload
+        id: gcs_upload
+        continue-on-error: true
+        with:
+          version: ${{ steps.merge.outputs.fe_version }}
+          gcp_sa_key: ${{ secrets.GCP_SA_KEY }}
+          instance: release-check
+
+      - name: Send release summary to Slack
+        if: always()
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          GITHUB_WORKFLOW: ${{ github.workflow }}
+          ALLURE_REPORT_URL: ${{ steps.gcs_upload.outputs.signed_url }}
+          # Slack channel follows the branch: main posts to prod, any other branch to staging.
+          REPORT_ENVIRONMENT: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+        run: node scripts/release-summary.js slack

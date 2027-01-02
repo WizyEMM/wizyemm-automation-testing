@@ -34,6 +34,7 @@ on:
           - 'Login Tests Only'
           - 'All Tests'
           - 'Login + All Tests'
+          - 'Release Check'
         default: 'All Tests'
 
 jobs:

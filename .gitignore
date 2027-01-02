@@ -57,9 +57,11 @@ Thumbs.db
 # Secrets, Credentials
 /secrets/
 
-# Env files
+# Env files (all live in .env/; only the example is committed)
 .env*
-!.env.example
+!.env/
+.env/*
+!.env/.env.example
 
 # Local notes
 notes/

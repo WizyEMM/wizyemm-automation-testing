@@ -13,9 +13,19 @@ on:
         required: true
         type: string
       test_scope:
-        description: 'Login Tests Only | All Tests | Login + All Tests'
+        description: 'Login Tests Only | All Tests | Login + All Tests | Release Check'
         required: true
         type: string
+      test_type:
+        description: 'Kind of tests, shown first in the Slack title (UI, API, Mobile)'
+        required: false
+        type: string
+        default: 'UI'
+      slack_report:
+        description: 'Post this instance''s own Slack report. False when a summary job reports for several instances.'
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   # ============ RUN TESTS (secrets/vars resolved from the Environment) ============
@@ -72,8 +82,12 @@ jobs:
           SIGNED_URL: ${{ steps.gcs_upload.outputs.signed_url }}
           REPORT_VERSION: ${{ steps.gcs_upload.outputs.report_version }}
           BE_VERSION: ${{ steps.run.outputs.be_version }}
+          FE_VERSION: ${{ steps.run.outputs.version }}
+          TEST_SCOPE: ${{ vars.SUITE_TYPE == 'login-only' && 'Login Tests Only' || inputs.test_scope }}
         run: |
           mkdir -p report-meta
+          printf '%s' "$FE_VERSION" > report-meta/fe_version
+          printf '%s' "$TEST_SCOPE" > report-meta/test_scope
           printf '%s' "$SIGNED_URL" > report-meta/signed_url
           printf '%s' "$REPORT_VERSION" > report-meta/report_version
           printf '%s' "$BE_VERSION" > report-meta/be_version
@@ -151,7 +165,7 @@ jobs:
 
   # ============ SLACK REPORT ============
   upload-report:
-    if: always()
+    if: always() && inputs.slack_report
     needs: [test, ingest-to-wizy-report]
     runs-on: ubuntu-latest
     steps:
@@ -203,12 +217,16 @@ jobs:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           GITHUB_WORKFLOW: ${{ github.workflow }}
           INSTANCE: ${{ inputs.instance }}
-          # Route the Slack channel by the instance's environment, not the git branch.
-          REPORT_ENVIRONMENT: ${{ (startsWith(inputs.instance, 'prod-') || startsWith(inputs.instance, 'jamf-prod')) && 'production' || 'staging' }}
+          TEST_TYPE: ${{ inputs.test_type }}
+          # Slack channel follows the branch, not the instance: runs from main post
+          # to the prod channel; any other branch (e.g. testing CI) posts to staging.
+          REPORT_ENVIRONMENT: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
         run: |
           export ALLURE_REPORT_URL="$(cat report-meta/signed_url 2>/dev/null || true)"
           export ALLURE_VERSION="$(cat report-meta/report_version 2>/dev/null || true)"
           export BE_VERSION="$(cat report-meta/be_version 2>/dev/null || true)"
+          export FE_VERSION="$(cat report-meta/fe_version 2>/dev/null || true)"
+          export TEST_SCOPE="$(cat report-meta/test_scope 2>/dev/null || true)"
           echo "🔍 Reporting for instance: $INSTANCE"
           npm install node-fetch
           node scripts/slack-reporter.js

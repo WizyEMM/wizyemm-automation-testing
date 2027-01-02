@@ -23,7 +23,7 @@ import {
   FirstLoginDialogs,
   resetFirstLoginRecord,
   saveFirstLoginRecord,
-} from "../../components/firstLoginDialogs.component";
+} from "../../tests/components/firstLoginDialogs.component";
 
 /** Match npm scripts: `HEADLESS=false` opens a real browser; unset defaults to headless (e.g. CI). */
 function launchHeadless(): boolean {
