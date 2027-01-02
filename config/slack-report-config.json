@@ -14,10 +14,6 @@
     "noFailedTests": "No failed tests 🎉",
     "noFlakyTests": "No flaky tests 🎉", 
     "noDetailedInfo": "No detailed failure information available",
-    "reportHeaderTemplate": {
-      "withRelease": "🚀 Test Report - Release: {releaseTitle}",
-      "withoutRelease": "Test Report {timestamp}"
-    },
     "statusMessages": {
       "allPassed": "✅ All Tests Passed",
       "hasFailed": "❌ {count} Tests Failed",

@@ -137,7 +137,7 @@ npx playwright test --config=playwright.login.config.ts --grep @release
 npx playwright test --config=playwright.config.ts --project=chromium --grep @release
 ```
 
-In CI, pick **Release Check** in *Playwright Tests V3* for one instance, or run *Prod Release Check (Regional)* to check prod-apac, prod-id, prod-au and prod-india in parallel. To add a test to the release check, add `@release` to its tags. No workflow change is needed.
+In CI, pick **Release Check** in *Playwright Tests V3* for one instance, or run *Prod Release Check (Regional)* to check prod-apac, prod-id, prod-au and prod-india in parallel. The regional run posts one Slack summary with a row per instance and one combined Allure report, grouped by instance. To add a test to the release check, add `@release` to its tags. No workflow change is needed.
 
 ### Login & language tests (standalone config)
 
