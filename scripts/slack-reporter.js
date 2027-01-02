@@ -202,7 +202,8 @@ async function sendSlackReport() {
     }
 
     // Determine which channel to use.
-    // Preferred (V3): route by the instance's environment passed as REPORT_ENVIRONMENT.
+    // Preferred (V3): REPORT_ENVIRONMENT from _run-instance.yml, which is 'production'
+    // for any run from main and 'staging' for any other branch, whatever the instance.
     // Fallback (legacy v2, no REPORT_ENVIRONMENT): route by git branch as before.
     function getSlackChannel() {
       const reportEnv = (process.env.REPORT_ENVIRONMENT || '').toLowerCase();

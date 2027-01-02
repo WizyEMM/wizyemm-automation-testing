@@ -25,7 +25,7 @@ test.describe("Language Switching", () => {
   });
 
   for (const languageSwitch of languageTestData.languageSwitches) {
-    test(`languageSwitch - should switch language to ${languageSwitch.expectedLanguage}`, { tag: `@regression` }, async ({
+    test(`languageSwitch - should switch language to ${languageSwitch.expectedLanguage}`, { tag: [`@regression`, `@release`] }, async ({
       page,
     }) => {
       const languagePage = new LanguageSwitchPage(page);
